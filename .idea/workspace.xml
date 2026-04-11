@@ -4,26 +4,14 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="65315801-0e4c-4011-b5fb-0d6f480b3661" name="更改" comment="">
-      <change afterPath="$PROJECT_DIR$/.idea/inspectionProfiles/Project_Default.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/inspectionProfiles/profiles_settings.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/modules.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/movie_recommender.iml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/app.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/build_matrix.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/content_recommender.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/hybrid_recommender.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/import_data_to_mysql.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/router/index.js" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/utils/request.js" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/Home.vue" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/Login.vue" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/Recommend.vue" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/UserInfo.vue" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/svd_recommender.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/test_data.py" afterDir="false" />
+    <list default="true" id="65315801-0e4c-4011-b5fb-0d6f480b3661" name="更改" comment="# 项目初始化">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app.py" beforeDir="false" afterPath="$PROJECT_DIR$/app.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/import_data_to_mysql.py" beforeDir="false" afterPath="$PROJECT_DIR$/import_data_to_mysql.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/movie-recommender-front/src/router/index.js" beforeDir="false" afterPath="$PROJECT_DIR$/movie-recommender-front/src/router/index.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/movie-recommender-front/src/views/Home.vue" beforeDir="false" afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/Home.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/movie-recommender-front/src/views/Recommend.vue" beforeDir="false" afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/Recommend.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/movie-recommender-front/src/views/UserInfo.vue" beforeDir="false" afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/UserInfo.vue" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -71,6 +59,7 @@
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.git.unshallow": "true",
     "WebServerToolWindowFactoryState": "false",
+    "deletionFromPopupRequiresConfirmation": "false",
     "git-widget-placeholder": "master",
     "last_opened_file_path": "E:/study/movie_recommender",
     "node.js.detected.package.eslint": "true",
@@ -105,10 +94,46 @@
       <workItem from="1773993788037" duration="705000" />
       <workItem from="1773994508725" duration="1876000" />
     </task>
+    <task id="LOCAL-00001" summary="# 项目初始化">
+      <option name="closed" value="true" />
+      <created>1774017286344</created>
+      <option name="number" value="00001" />
+      <option name="presentableId" value="LOCAL-00001" />
+      <option name="project" value="LOCAL" />
+      <updated>1774017286344</updated>
+    </task>
+    <option name="localTasksCounter" value="2" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
     <option name="version" value="3" />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State>
+              <option name="FILTERS">
+                <map>
+                  <entry key="branch">
+                    <value>
+                      <list>
+                        <option value="master" />
+                      </list>
+                    </value>
+                  </entry>
+                </map>
+              </option>
+            </State>
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="# 项目初始化" />
+    <option name="LAST_COMMIT_MESSAGE" value="# 项目初始化" />
   </component>
   <component name="XSLT-Support.FileAssociations.UIState">
     <expand />
