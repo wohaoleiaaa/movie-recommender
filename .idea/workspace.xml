@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="SELECTIVE" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="faf61f86-ae35-492a-890e-c136deeb46cf" name="更改" comment="# 4/11">
+      <change afterPath="$PROJECT_DIR$/app.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/build_matrix.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/content_recommender.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/data/ml-latest-small/README.txt" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/data/ml-latest-small/links.csv" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/data/ml-latest-small/movies.csv" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/data/ml-latest-small/ratings.csv" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/data/ml-latest-small/tags.csv" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/hybrid_recommender.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/import_data_to_mysql.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/init_db.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/.gitignore" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/README.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/babel.config.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/jsconfig.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/package-lock.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/package.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/public/favicon.ico" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/public/index.html" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/App.vue" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/assets/logo.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/components/HelloWorld.vue" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/main.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/router/index.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/utils/request.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/Home.vue" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/Login.vue" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/MovieDetail.vue" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/Recommend.vue" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/src/views/UserInfo.vue" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/vue.config.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/movie-recommender-front/yarn.lock" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/requirements.txt" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/svd_recommender.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/test_data.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/开题报告" beforeDir="false" afterPath="$PROJECT_DIR$/系统功能要求" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="ProjectColorInfo"><![CDATA[{
+  "associatedIndex": 5
+}]]></component>
+  <component name="ProjectId" id="3CDWXZHBKiWZMkfNVdUtQ51dGR2" />
+  <component name="ProjectLevelVcsManager" settingsEditedManually="true">
+    <ConfirmationsSetting value="2" id="Add" />
+  </component>
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "Python.app.executor": "Run",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "git-widget-placeholder": "master",
+    "last_opened_file_path": "E:/study"
+  }
+}]]></component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-python-sdk-4f4e415b4190-aa17d162503b-com.jetbrains.pycharm.community.sharedIndexes.bundled-PC-243.26053.29" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="SpellCheckerSettings" RuntimeDictionaries="0" Folders="0" CustomDictionaries="0" DefaultDictionary="应用程序级" UseSingleDictionary="true" transferred="true" />
+  <component name="TaskManager">
+    <task id="LOCAL-00001" summary="Revert &quot;# 项目初始化&quot;&#10;&#10;This reverts commit e8080c50">
+      <option name="closed" value="true" />
+      <created>1775918252469</created>
+      <option name="number" value="00001" />
+      <option name="presentableId" value="LOCAL-00001" />
+      <option name="project" value="LOCAL" />
+      <updated>1775918252469</updated>
+    </task>
+    <task active="true" id="Default" summary="默认任务">
+      <changelist id="faf61f86-ae35-492a-890e-c136deeb46cf" name="更改" comment="# 4/11" />
+      <created>1775920660918</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1775920660918</updated>
+    </task>
+    <option name="localTasksCounter" value="2" />
+    <servers />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State />
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="Revert &quot;# 项目初始化&quot;&#10;&#10;This reverts commit e8080c50" />
+    <option name="LAST_COMMIT_MESSAGE" value="Revert &quot;# 项目初始化&quot;&#10;&#10;This reverts commit e8080c50" />
+  </component>
+</project>
