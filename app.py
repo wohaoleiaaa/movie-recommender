@@ -274,13 +274,22 @@ def user_login():
 
     try:
         cursor.execute(
-            "SELECT user_id, username, nickname, role, password, create_time FROM user WHERE username = %s AND status = 1",
+            "SELECT user_id, username, nickname, role, password, status, create_time FROM user WHERE username = %s",
             (username,)
         )
         user = cursor.fetchone()
-        if user and check_password_hash(user['password'], password):
+        
+        if not user:
+            return jsonify({'code': 400, 'msg': '用户名或密码错误'})
+        
+        # 检查用户是否被禁用
+        if user['status'] == 0:
+            return jsonify({'code': 403, 'msg': '您的账号已被禁用，请联系管理员'})
+        
+        if check_password_hash(user['password'], password):
             # 移除password字段，不返回给前端
             del user['password']
+            del user['status']  # 不返回status字段
             if user.get('create_time'):
                 user['create_time'] = user['create_time'].strftime('%Y-%m-%d %H:%M:%S')
             return jsonify({'code': 200, 'msg': '登录成功', 'data': user})
@@ -1169,7 +1178,436 @@ def get_user_ratings():
 
 
 # =========================
-# 9. 启动后端服务
+# 9. API接口：管理员模块
+# =========================
+def admin_required(f):
+    """管理员权限装饰器"""
+    from functools import wraps
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        # 从query参数或JSON body中获取user_id
+        user_id = request.args.get('user_id')
+        if not user_id:
+            # 尝试从JSON body中获取
+            try:
+                data = request.get_json()
+                if data:
+                    user_id = data.get('user_id')
+            except:
+                pass
+        
+        if not user_id:
+            return jsonify({'code': 401, 'msg': '未登录'})
+        
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT role FROM user WHERE user_id = %s", (user_id,))
+        user = cursor.fetchone()
+        cursor.close()
+        conn.close()
+        
+        if not user or user[0] != 1:
+            return jsonify({'code': 403, 'msg': '无权限访问'})
+        return f(*args, **kwargs)
+    return decorated
+
+
+@app.route('/api/admin/stats', methods=['GET'])
+@admin_required
+def get_admin_stats():
+    """获取管理员统计数据"""
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    try:
+        # 用户总数
+        cursor.execute("SELECT COUNT(*) as count FROM user")
+        user_count = cursor.fetchone()['count']
+        
+        # 电影总数
+        cursor.execute("SELECT COUNT(*) as count FROM movie")
+        movie_count = cursor.fetchone()['count']
+        
+        # 评分总数
+        cursor.execute("SELECT COUNT(*) as count FROM user_rating")
+        rating_count = cursor.fetchone()['count']
+        
+        # 评论总数
+        cursor.execute("SELECT COUNT(*) as count FROM movie_comment")
+        comment_count = cursor.fetchone()['count']
+        
+        # 热门电影 TOP 10
+        cursor.execute("""
+            SELECT movie_id, title, avg_rating, rating_count, view_count
+            FROM movie
+            WHERE status = 1
+            ORDER BY rating_count DESC, avg_rating DESC
+            LIMIT 10
+        """)
+        hot_movies = cursor.fetchall()
+        
+        # 添加排名
+        for i, movie in enumerate(hot_movies, 1):
+            movie['rank'] = i
+        
+        return jsonify({
+            'code': 200,
+            'msg': '获取成功',
+            'data': {
+                'stats': {
+                    'user_count': user_count,
+                    'movie_count': movie_count,
+                    'rating_count': rating_count,
+                    'comment_count': comment_count
+                },
+                'hot_movies': hot_movies
+            }
+        })
+    except Exception as e:
+        return jsonify({'code': 500, 'msg': f'获取失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route('/api/admin/movies', methods=['GET'])
+@admin_required
+def admin_get_movies():
+    """管理员获取电影列表"""
+    page = int(request.args.get('page', 1))
+    page_size = int(request.args.get('page_size', 10))
+    keyword = request.args.get('keyword', '')
+    
+    offset = (page - 1) * page_size
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    
+    try:
+        where_clauses = []
+        params = []
+        
+        if keyword:
+            where_clauses.append("title LIKE %s")
+            params.append(f'%{keyword}%')
+        
+        where_sql = " AND ".join(where_clauses) if where_clauses else "1=1"
+        
+        # 查询总数
+        count_sql = f"SELECT COUNT(*) as total FROM movie WHERE {where_sql}"
+        cursor.execute(count_sql, params)
+        total = cursor.fetchone()['total']
+        
+        # 查询列表
+        list_sql = f"""
+            SELECT movie_id, title, genres, release_date, director, actors,
+                   poster_url, avg_rating, rating_count, status
+            FROM movie
+            WHERE {where_sql}
+            ORDER BY movie_id
+            LIMIT %s OFFSET %s
+        """
+        cursor.execute(list_sql, params + [page_size, offset])
+        movies = cursor.fetchall()
+        
+        return jsonify({
+            'code': 200,
+            'msg': '获取成功',
+            'data': {'list': movies, 'total': total, 'page': page, 'page_size': page_size}
+        })
+    except Exception as e:
+        return jsonify({'code': 500, 'msg': f'获取失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route('/api/admin/movie/add', methods=['POST'])
+@admin_required
+def admin_add_movie():
+    """管理员添加电影"""
+    data = request.get_json()
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            INSERT INTO movie (movie_id, title, genres, release_date, director, actors,
+                             description, poster_url, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 1)
+        """, (
+            data.get('movie_id'),
+            data.get('title'),
+            data.get('genres'),
+            data.get('release_date'),
+            data.get('director'),
+            data.get('actors'),
+            data.get('description'),
+            data.get('poster_url')
+        ))
+        conn.commit()
+        return jsonify({'code': 200, 'msg': '添加成功'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'code': 500, 'msg': f'添加失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route('/api/admin/movie/update', methods=['POST'])
+@admin_required
+def admin_update_movie():
+    """管理员更新电影"""
+    data = request.get_json()
+    movie_id = data.get('movie_id')
+    
+    if not movie_id:
+        return jsonify({'code': 400, 'msg': '电影ID不能为空'})
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        update_fields = []
+        params = []
+        for field in ['title', 'genres', 'release_date', 'director', 'actors', 'description', 'poster_url']:
+            if field in data:
+                update_fields.append(f"{field} = %s")
+                params.append(data[field])
+        
+        if not update_fields:
+            return jsonify({'code': 400, 'msg': '没有要更新的字段'})
+        
+        params.append(movie_id)
+        sql = f"UPDATE movie SET {', '.join(update_fields)} WHERE movie_id = %s"
+        cursor.execute(sql, params)
+        conn.commit()
+        return jsonify({'code': 200, 'msg': '更新成功'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'code': 500, 'msg': f'更新失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route('/api/admin/movie/toggle-status', methods=['POST'])
+@admin_required
+def admin_toggle_movie_status():
+    """切换电影上下架状态"""
+    data = request.get_json()
+    movie_id = data.get('movie_id')
+    status = data.get('status')
+    
+    if not all([movie_id, status is not None]):
+        return jsonify({'code': 400, 'msg': '参数不能为空'})
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("UPDATE movie SET status = %s WHERE movie_id = %s", (status, movie_id))
+        conn.commit()
+        return jsonify({'code': 200, 'msg': '操作成功'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'code': 500, 'msg': f'操作失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route('/api/admin/users', methods=['GET'])
+@admin_required
+def admin_get_users():
+    """管理员获取用户列表"""
+    page = int(request.args.get('page', 1))
+    page_size = int(request.args.get('page_size', 10))
+    keyword = request.args.get('keyword', '')
+    
+    offset = (page - 1) * page_size
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    
+    try:
+        where_clauses = []
+        params = []
+        
+        if keyword:
+            where_clauses.append("username LIKE %s OR nickname LIKE %s")
+            params.extend([f'%{keyword}%', f'%{keyword}%'])
+        
+        where_sql = " AND ".join(where_clauses) if where_clauses else "1=1"
+        
+        # 查询总数
+        count_sql = f"SELECT COUNT(*) as total FROM user WHERE {where_sql}"
+        cursor.execute(count_sql, params)
+        total = cursor.fetchone()['total']
+        
+        # 查询列表
+        list_sql = f"""
+            SELECT user_id, username, nickname, email, role, status, create_time
+            FROM user
+            WHERE {where_sql}
+            ORDER BY user_id
+            LIMIT %s OFFSET %s
+        """
+        cursor.execute(list_sql, params + [page_size, offset])
+        users = cursor.fetchall()
+        
+        # 格式化时间
+        for user in users:
+            if user.get('create_time'):
+                user['create_time'] = user['create_time'].strftime('%Y-%m-%d %H:%M:%S')
+        
+        return jsonify({
+            'code': 200,
+            'msg': '获取成功',
+            'data': {'list': users, 'total': total, 'page': page, 'page_size': page_size}
+        })
+    except Exception as e:
+        return jsonify({'code': 500, 'msg': f'获取失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route('/api/admin/user/toggle-status', methods=['POST'])
+@admin_required
+def admin_toggle_user_status():
+    """切换用户启用/禁用状态"""
+    data = request.get_json()
+    admin_user_id = request.args.get('user_id') or data.get('user_id')  # 管理员ID
+    target_user_id = data.get('target_user_id')  # 要操作的目标用户
+    status = data.get('status')
+    
+    if not all([target_user_id, status is not None]):
+        return jsonify({'code': 400, 'msg': '参数不能为空'})
+    
+    # 防止管理员禁用自己
+    if str(admin_user_id) == str(target_user_id):
+        return jsonify({'code': 400, 'msg': '不能禁用自己'})
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("UPDATE user SET status = %s WHERE user_id = %s", (status, target_user_id))
+        conn.commit()
+        return jsonify({'code': 200, 'msg': '操作成功'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'code': 500, 'msg': f'操作失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route('/api/admin/comments', methods=['GET'])
+@admin_required
+def admin_get_comments():
+    """管理员获取评论列表"""
+    page = int(request.args.get('page', 1))
+    page_size = int(request.args.get('page_size', 10))
+    comment_filter = request.args.get('filter', 'all')
+    
+    offset = (page - 1) * page_size
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    
+    try:
+        where_clauses = []
+        params = []
+        
+        if comment_filter == 'approved':
+            where_clauses.append("c.status = 1")
+        elif comment_filter == 'hidden':
+            where_clauses.append("c.status = 0")
+        
+        where_sql = " AND ".join(where_clauses) if where_clauses else "1=1"
+        
+        # 查询总数
+        count_sql = f"""
+            SELECT COUNT(*) as total
+            FROM movie_comment c
+            JOIN movie m ON c.movie_id = m.movie_id
+            WHERE {where_sql}
+        """
+        cursor.execute(count_sql, params)
+        total = cursor.fetchone()['total']
+        
+        # 查询列表
+        list_sql = f"""
+            SELECT c.id, c.content, c.status, c.create_time,
+                   m.title as movie_title, u.nickname
+            FROM movie_comment c
+            JOIN movie m ON c.movie_id = m.movie_id
+            JOIN user u ON c.user_id = u.user_id
+            WHERE {where_sql}
+            ORDER BY c.create_time DESC
+            LIMIT %s OFFSET %s
+        """
+        cursor.execute(list_sql, params + [page_size, offset])
+        comments = cursor.fetchall()
+        
+        # 格式化时间
+        for comment in comments:
+            if comment.get('create_time'):
+                comment['create_time'] = comment['create_time'].strftime('%Y-%m-%d %H:%M:%S')
+        
+        return jsonify({
+            'code': 200,
+            'msg': '获取成功',
+            'data': {'list': comments, 'total': total, 'page': page, 'page_size': page_size}
+        })
+    except Exception as e:
+        return jsonify({'code': 500, 'msg': f'获取失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route('/api/admin/comment/toggle-status', methods=['POST'])
+@admin_required
+def admin_toggle_comment_status():
+    """切换评论显示/隐藏状态"""
+    data = request.get_json()
+    comment_id = data.get('comment_id')
+    status = data.get('status')
+    
+    if not all([comment_id, status is not None]):
+        return jsonify({'code': 400, 'msg': '参数不能为空'})
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("UPDATE movie_comment SET status = %s WHERE id = %s", (status, comment_id))
+        conn.commit()
+        return jsonify({'code': 200, 'msg': '操作成功'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'code': 500, 'msg': f'操作失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route('/api/admin/comment/<int:comment_id>', methods=['DELETE'])
+@admin_required
+def admin_delete_comment(comment_id):
+    """删除评论"""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("DELETE FROM movie_comment WHERE id = %s", (comment_id,))
+        conn.commit()
+        return jsonify({'code': 200, 'msg': '删除成功'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'code': 500, 'msg': f'删除失败：{str(e)}'})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# =========================
+# 10. 启动后端服务
 # =========================
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)

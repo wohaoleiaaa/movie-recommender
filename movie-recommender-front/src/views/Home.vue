@@ -7,11 +7,37 @@
           <h2>电影推荐系统</h2>
         </div>
         <div class="header-right">
-          <el-menu mode="horizontal" :default-active="activeMenu" router class="nav-menu">
-            <el-menu-item index="/home">首页</el-menu-item>
-            <el-menu-item index="/recommend">推荐</el-menu-item>
-            <el-menu-item index="/user-info">我的</el-menu-item>
-          </el-menu>
+          <div class="nav-buttons">
+            <el-button 
+              :type="activeMenu === '/home' ? 'primary' : 'default'" 
+              @click="router.push('/home')"
+              plain
+            >
+              首页
+            </el-button>
+            <el-button 
+              :type="activeMenu === '/recommend' ? 'primary' : 'default'" 
+              @click="router.push('/recommend')"
+              plain
+            >
+              推荐
+            </el-button>
+            <el-button 
+              :type="activeMenu === '/user-info' ? 'primary' : 'default'" 
+              @click="router.push('/user-info')"
+              plain
+            >
+              我的
+            </el-button>
+            <el-button 
+              v-if="userInfo.role === 1"
+              :type="activeMenu === '/admin' ? 'warning' : 'default'" 
+              @click="router.push('/admin')"
+              plain
+            >
+              管理后台
+            </el-button>
+          </div>
           <div class="user-info">
             <span class="user-name">{{ userInfo.nickname || userInfo.username }}</span>
             <el-button @click="handleLogout" type="danger" size="small">退出</el-button>
@@ -290,6 +316,10 @@ onMounted(() => {
     return
   }
   userInfo.value = JSON.parse(user)
+  
+  // 调试：打印用户信息
+  console.log('当前用户信息:', userInfo.value)
+  console.log('用户角色 (role):', userInfo.value.role)
 
   loading.value = true
   Promise.all([
@@ -315,15 +345,51 @@ onMounted(() => {
   margin: 0;
 }
 
+
 .header-right {
   display: flex;
   align-items: center;
   gap: 20px;
 }
 
+.nav-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.nav-buttons .el-button {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.5);
+  background: transparent;
+}
+
+.nav-buttons .el-button:hover {
+  color: #fff;
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.nav-buttons .el-button--primary {
+  color: #fff;
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.nav-buttons .el-button--warning {
+  color: #fff;
+  border-color: #ffd700;
+  background: rgba(255, 215, 0, 0.2);
+}
+
 .nav-menu {
   background: transparent;
   border-bottom: none;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .nav-menu .el-menu-item {
@@ -333,12 +399,6 @@ onMounted(() => {
 .nav-menu .el-menu-item.is-active {
   background-color: rgba(255, 255, 255, 0.2);
   border-bottom: 2px solid #fff;
-}
-
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 
 .user-name {

@@ -10,7 +10,35 @@
           <h2>电影详情</h2>
         </div>
         <div class="header-right">
+          <div class="nav-buttons">
+            <el-button 
+              @click="router.push('/home')"
+              plain
+            >
+              首页
+            </el-button>
+            <el-button 
+              @click="router.push('/recommend')"
+              plain
+            >
+              推荐
+            </el-button>
+            <el-button 
+              @click="router.push('/user-info')"
+              plain
+            >
+              我的
+            </el-button>
+            <el-button 
+              v-if="userInfo.role === 1"
+              @click="router.push('/admin')"
+              plain
+            >
+              管理后台
+            </el-button>
+          </div>
           <span class="user-name">{{ userInfo.nickname || userInfo.username }}</span>
+          <el-button @click="handleLogout" type="danger" size="small">退出</el-button>
         </div>
       </el-header>
 
@@ -193,6 +221,12 @@ const userRating = ref(0)
 const goBack = () => {
   // 使用 router.push 替代 router.back，避免历史记录问题
   router.push('/home')
+}
+
+const handleLogout = () => {
+  localStorage.removeItem('userInfo')
+  ElMessage.success('已退出登录')
+  router.push('/login')
 }
 
 const goToMovie = (movieId) => {
@@ -391,6 +425,29 @@ onMounted(() => {
   gap: 15px;
 }
 .header-left h2 { margin: 0; }
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.nav-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.nav-buttons .el-button {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.5);
+  background: transparent;
+}
+
+.nav-buttons .el-button:hover {
+  color: #fff;
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
 
 .main {
   padding: 20px;
