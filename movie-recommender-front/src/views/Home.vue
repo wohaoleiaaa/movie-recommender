@@ -54,6 +54,7 @@
             placeholder="搜索电影名称..."
             class="search-input"
             @keyup.enter="handleSearchEnter"
+            @clear="handleClearSearch"
             clearable
           >
             <template #append>
@@ -62,12 +63,12 @@
           </el-input>
         </div>
 
-        <!-- 搜索结果（有搜索关键词时显示） -->
-        <el-card class="section-card" v-if="searchKeyword && searchKeyword.trim()">
+        <!-- 搜索结果（点击搜索按钮后显示） -->
+        <el-card class="section-card" v-if="searchHasSearched">
           <template #header>
             <div class="section-header">
               <span class="section-title">搜索结果 (共 {{ searchTotal }} 部)</span>
-              <el-button @click="clearSearch" type="text" size="small">清空搜索</el-button>
+              <el-button @click="handleClearSearch" type="text" size="small">清空搜索</el-button>
             </div>
           </template>
           
@@ -103,15 +104,15 @@
           </div>
           
           <!-- 搜索无结果 -->
-          <div v-if="searchResults.length === 0 && searchHasSearched" class="no-results">
+          <div v-if="searchResults.length === 0" class="no-results">
             <el-icon size="60" color="#c0c4cc"><Search /></el-icon>
             <p>未找到与 "{{ searchKeyword }}" 相关的电影</p>
-            <el-button @click="clearSearch" type="primary">重新搜索</el-button>
+            <el-button @click="handleClearSearch" type="primary">重新搜索</el-button>
           </div>
         </el-card>
 
-        <!-- 热门电影（无搜索时显示） -->
-        <el-card class="section-card" v-if="!searchKeyword">
+        <!-- 热门电影（未搜索时显示） -->
+        <el-card class="section-card" v-if="!searchHasSearched">
           <template #header>
             <div class="section-header">
               <span class="section-title">热门电影</span>
@@ -137,8 +138,8 @@
           </el-row>
         </el-card>
 
-        <!-- 最新电影（无搜索时显示） -->
-        <el-card class="section-card" v-if="!searchKeyword">
+        <!-- 最新电影（未搜索时显示） -->
+        <el-card class="section-card" v-if="!searchHasSearched">
           <template #header>
             <div class="section-header">
               <span class="section-title">最新电影</span>
@@ -292,7 +293,7 @@ const handleSearchPageChange = (page) => {
 }
 
 // 清空搜索
-const clearSearch = () => {
+const handleClearSearch = () => {
   searchKeyword.value = ''
   searchResults.value = []
   searchTotal.value = 0
