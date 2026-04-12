@@ -4,6 +4,7 @@ app.py - 电影推荐系统后端API
 """
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+from werkzeug.security import generate_password_hash, check_password_hash
 import pymysql
 import pandas as pd
 import numpy as np
@@ -171,20 +172,51 @@ def hybrid_recommend(user_id, top_n=10):
 
 
 def refresh_ratings():
-    """刷新评分数据"""
+    """刷新所有推荐模型数据（评分、矩阵、相似度等）"""
     global ratings, user_movie_matrix, item_sim_matrix, item_movie_id_to_idx
-    global svd_pred_df
+    global svd_pred_df, svd
+    
+    print("🔄 正在刷新推荐模型数据...")
     
     conn = get_db_connection()
-    ratings = pd.read_sql("SELECT user_id, movie_id, rating FROM user_rating", conn)
-    conn.close()
-    
-    if len(ratings) > 0:
-        user_movie_matrix = ratings.pivot_table(
-            index='user_id', columns='movie_id', values='rating'
-        ).fillna(0)
-        item_sim_matrix = cosine_similarity(user_movie_matrix.T)
-        item_movie_id_to_idx = {mid: idx for idx, mid in enumerate(user_movie_matrix.columns)}
+    try:
+        # 1. 重新加载评分数据
+        ratings = pd.read_sql("SELECT user_id, movie_id, rating FROM user_rating", conn)
+        
+        if len(ratings) > 0:
+            # 2. 重建用户-电影评分矩阵
+            user_movie_matrix = ratings.pivot_table(
+                index='user_id', columns='movie_id', values='rating'
+            ).fillna(0)
+            
+            # 3. 重新计算ItemCF相似度矩阵
+            item_sim_matrix = cosine_similarity(user_movie_matrix.T)
+            item_movie_id_to_idx = {mid: idx for idx, mid in enumerate(user_movie_matrix.columns)}
+            
+            # 4. 重新训练SVD模型
+            n_components = min(100, user_movie_matrix.shape[1] - 1, user_movie_matrix.shape[0] - 1)
+            if n_components > 0:
+                svd = TruncatedSVD(n_components=n_components, random_state=42)
+                user_features = svd.fit_transform(user_movie_matrix)
+                movie_features = svd.components_.T
+                svd_pred_df = pd.DataFrame(
+                    np.dot(user_features, movie_features.T),
+                    index=user_movie_matrix.index,
+                    columns=user_movie_matrix.columns
+                )
+            else:
+                svd_pred_df = pd.DataFrame()
+        else:
+            user_movie_matrix = pd.DataFrame()
+            item_sim_matrix = np.array([])
+            item_movie_id_to_idx = {}
+            svd_pred_df = pd.DataFrame()
+        
+        print("✅ 推荐模型数据刷新完成！")
+    except Exception as e:
+        print(f"❌ 刷新推荐模型失败：{str(e)}")
+    finally:
+        conn.close()
 
 
 # =========================
@@ -211,7 +243,7 @@ def user_register():
 
         cursor.execute(
             "INSERT INTO user (username, password, nickname) VALUES (%s, %s, %s)",
-            (username, password, nickname)
+            (username, generate_password_hash(password), nickname)
         )
         conn.commit()
         user_id = cursor.lastrowid
@@ -242,11 +274,13 @@ def user_login():
 
     try:
         cursor.execute(
-            "SELECT user_id, username, nickname, role, create_time FROM user WHERE username = %s AND password = %s AND status = 1",
-            (username, password)
+            "SELECT user_id, username, nickname, role, password, create_time FROM user WHERE username = %s AND status = 1",
+            (username,)
         )
         user = cursor.fetchone()
-        if user:
+        if user and check_password_hash(user['password'], password):
+            # 移除password字段，不返回给前端
+            del user['password']
             if user.get('create_time'):
                 user['create_time'] = user['create_time'].strftime('%Y-%m-%d %H:%M:%S')
             return jsonify({'code': 200, 'msg': '登录成功', 'data': user})
@@ -302,10 +336,10 @@ def change_password():
     try:
         cursor.execute("SELECT password FROM user WHERE user_id = %s", (user_id,))
         user = cursor.fetchone()
-        if not user or user['password'] != old_password:
+        if not user or not check_password_hash(user['password'], old_password):
             return jsonify({'code': 400, 'msg': '原密码错误'})
 
-        cursor.execute("UPDATE user SET password = %s WHERE user_id = %s", (new_password, user_id))
+        cursor.execute("UPDATE user SET password = %s WHERE user_id = %s", (generate_password_hash(new_password), user_id))
         conn.commit()
         return jsonify({'code': 200, 'msg': '密码修改成功'})
     except Exception as e:

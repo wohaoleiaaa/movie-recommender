@@ -27,17 +27,65 @@
             v-model="searchKeyword"
             placeholder="搜索电影名称..."
             class="search-input"
-            @keyup.enter="searchMovies"
+            @keyup.enter="handleSearchEnter"
             clearable
           >
             <template #append>
-              <el-button @click="searchMovies">搜索</el-button>
+              <el-button @click="handleSearchButtonClick">搜索</el-button>
             </template>
           </el-input>
         </div>
 
-        <!-- 热门电影 -->
-        <el-card class="section-card">
+        <!-- 搜索结果（有搜索关键词时显示） -->
+        <el-card class="section-card" v-if="searchKeyword && searchKeyword.trim()">
+          <template #header>
+            <div class="section-header">
+              <span class="section-title">搜索结果 (共 {{ searchTotal }} 部)</span>
+              <el-button @click="clearSearch" type="text" size="small">清空搜索</el-button>
+            </div>
+          </template>
+          
+          <!-- 有搜索结果 -->
+          <el-row :gutter="20" v-if="searchResults.length > 0">
+            <el-col :span="4" v-for="movie in searchResults" :key="movie.movie_id">
+              <div class="movie-card" @click="goToMovie(movie.movie_id)">
+                <div class="movie-poster">
+                  <img v-if="movie.poster_url" :src="movie.poster_url" :alt="movie.title" />
+                  <div v-else class="no-poster">
+                    <el-icon size="40"><Film /></el-icon>
+                  </div>
+                  <div class="movie-rating">
+                    <el-icon><Star /></el-icon>
+                    {{ movie.avg_rating || '暂无' }}
+                  </div>
+                </div>
+                <div class="movie-title">{{ movie.title }}</div>
+                <div class="movie-genres">{{ formatGenres(movie.genres) }}</div>
+              </div>
+            </el-col>
+          </el-row>
+          
+          <!-- 分页 -->
+          <div class="pagination-container" v-if="searchTotal > searchPageSize">
+            <el-pagination
+              v-model:current-page="searchPage"
+              :page-size="searchPageSize"
+              :total="searchTotal"
+              layout="prev, pager, next"
+              @current-change="handleSearchPageChange"
+            />
+          </div>
+          
+          <!-- 搜索无结果 -->
+          <div v-if="searchResults.length === 0 && searchHasSearched" class="no-results">
+            <el-icon size="60" color="#c0c4cc"><Search /></el-icon>
+            <p>未找到与 "{{ searchKeyword }}" 相关的电影</p>
+            <el-button @click="clearSearch" type="primary">重新搜索</el-button>
+          </div>
+        </el-card>
+
+        <!-- 热门电影（无搜索时显示） -->
+        <el-card class="section-card" v-if="!searchKeyword">
           <template #header>
             <div class="section-header">
               <span class="section-title">热门电影</span>
@@ -63,8 +111,8 @@
           </el-row>
         </el-card>
 
-        <!-- 最新电影 -->
-        <el-card class="section-card">
+        <!-- 最新电影（无搜索时显示） -->
+        <el-card class="section-card" v-if="!searchKeyword">
           <template #header>
             <div class="section-header">
               <span class="section-title">最新电影</span>
@@ -72,33 +120,6 @@
           </template>
           <el-row :gutter="20">
             <el-col :span="4" v-for="movie in newMovies" :key="movie.movie_id">
-              <div class="movie-card" @click="goToMovie(movie.movie_id)">
-                <div class="movie-poster">
-                  <img v-if="movie.poster_url" :src="movie.poster_url" :alt="movie.title" />
-                  <div v-else class="no-poster">
-                    <el-icon size="40"><Film /></el-icon>
-                  </div>
-                  <div class="movie-rating">
-                    <el-icon><Star /></el-icon>
-                    {{ movie.avg_rating || '暂无' }}
-                  </div>
-                </div>
-                <div class="movie-title">{{ movie.title }}</div>
-                <div class="movie-genres">{{ formatGenres(movie.genres) }}</div>
-              </div>
-            </el-col>
-          </el-row>
-        </el-card>
-
-        <!-- 搜索结果 -->
-        <el-card class="section-card" v-if="searchResults.length > 0">
-          <template #header>
-            <div class="section-header">
-              <span class="section-title">搜索结果 ({{ searchResults.length }})</span>
-            </div>
-          </template>
-          <el-row :gutter="20">
-            <el-col :span="4" v-for="movie in searchResults" :key="movie.movie_id">
               <div class="movie-card" @click="goToMovie(movie.movie_id)">
                 <div class="movie-poster">
                   <img v-if="movie.poster_url" :src="movie.poster_url" :alt="movie.title" />
@@ -125,7 +146,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Star, Film } from '@element-plus/icons-vue'
+import { Star, Film, Search } from '@element-plus/icons-vue'
 import request from '../utils/request'
 
 const router = useRouter()
@@ -138,6 +159,10 @@ const searchKeyword = ref('')
 const hotMovies = ref([])
 const newMovies = ref([])
 const searchResults = ref([])
+const searchTotal = ref(0)
+const searchPage = ref(1)
+const searchPageSize = 24 // 每页显示24部电影（4行 x 6列）
+const searchHasSearched = ref(false) // 标记是否已经执行过搜索
 
 // ========================= 方法 =========================
 const goToMovie = (movieId) => {
@@ -179,22 +204,74 @@ const getNewMovies = async () => {
 }
 
 // 搜索电影
-const searchMovies = async () => {
+const searchMovies = async (page = 1) => {
+  console.log('开始搜索，关键词:', searchKeyword.value, '页码:', page)
+  
   if (!searchKeyword.value.trim()) {
+    ElMessage.warning('请输入搜索关键词')
     searchResults.value = []
+    searchTotal.value = 0
+    searchHasSearched.value = false
     return
   }
 
+  loading.value = true
+  searchPage.value = page
+  searchHasSearched.value = true
   try {
     const res = await request.get('/movie/list', {
-      params: { keyword: searchKeyword.value, page: 1, page_size: 50 }
+      params: { 
+        keyword: searchKeyword.value, 
+        page: page, 
+        page_size: searchPageSize 
+      }
     })
+    console.log('搜索结果:', res)
     if (res.code === 200) {
-      searchResults.value = res.data.list
+      searchResults.value = res.data.list || []
+      searchTotal.value = res.data.total || 0
+      if (searchResults.value.length === 0 && page === 1) {
+        ElMessage.info('未找到相关电影')
+      }
+    } else {
+      ElMessage.error(res.msg || '搜索失败')
+      searchResults.value = []
+      searchTotal.value = 0
     }
   } catch (error) {
     console.error('搜索电影失败', error)
+    ElMessage.error('搜索失败，请稍后重试')
+    searchResults.value = []
+    searchTotal.value = 0
+  } finally {
+    loading.value = false
   }
+}
+
+// 处理回车键搜索
+const handleSearchEnter = () => {
+  searchMovies(1)
+}
+
+// 处理搜索按钮点击
+const handleSearchButtonClick = () => {
+  searchMovies(1)
+}
+
+// 搜索分页切换
+const handleSearchPageChange = (page) => {
+  searchMovies(page)
+  // 滚动到顶部
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+// 清空搜索
+const clearSearch = () => {
+  searchKeyword.value = ''
+  searchResults.value = []
+  searchTotal.value = 0
+  searchPage.value = 1
+  searchHasSearched.value = false
 }
 
 // 退出登录
@@ -362,5 +439,23 @@ onMounted(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.no-results {
+  text-align: center;
+  padding: 60px 20px;
+}
+
+.no-results p {
+  margin: 20px 0;
+  font-size: 16px;
+  color: #909399;
+}
+
+.pagination-container {
+  display: flex;
+  justify-content: center;
+  margin-top: 30px;
+  padding: 20px 0;
 }
 </style>
