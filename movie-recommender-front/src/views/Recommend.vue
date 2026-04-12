@@ -48,12 +48,38 @@
       <!-- 主内容区 -->
       <el-main class="main" v-loading="loading">
         <!-- 推荐类型切换 -->
-        <el-tabs v-model="activeTab" @tab-click="handleTabClick" class="recommend-tabs">
-          <el-tab-pane label="基于内容的推荐" name="content"></el-tab-pane>
-          <el-tab-pane label="协同过滤推荐" name="collaborative"></el-tab-pane>
-          <el-tab-pane label="SVD推荐" name="svd"></el-tab-pane>
-          <el-tab-pane label="混合推荐" name="hybrid"></el-tab-pane>
+        <el-tabs v-model="activeTab" @tab-change="handleTabChange" class="recommend-tabs">
+          <el-tab-pane label="基于内容的推荐" name="content">
+            <template #label>
+              <span>基于内容的推荐</span>
+            </template>
+          </el-tab-pane>
+          <el-tab-pane label="协同过滤推荐" name="collaborative">
+            <template #label>
+              <span>协同过滤推荐</span>
+            </template>
+          </el-tab-pane>
+          <el-tab-pane label="SVD推荐" name="svd">
+            <template #label>
+              <span>SVD推荐</span>
+            </template>
+          </el-tab-pane>
+          <el-tab-pane label="混合推荐" name="hybrid">
+            <template #label>
+              <span>混合推荐</span>
+            </template>
+          </el-tab-pane>
         </el-tabs>
+
+        <!-- 算法说明 -->
+        <el-alert
+          :title="algorithmDescription.title"
+          :description="algorithmDescription.desc"
+          type="info"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 20px"
+        />
 
         <!-- 推荐电影列表 -->
         <el-card class="section-card">
@@ -67,8 +93,8 @@
           </template>
 
           <div v-if="recommendMovies.length === 0" class="no-data">
-            <el-empty description="暂无推荐数据，可能是因为您的评分数据不足">
-              <el-button type="primary" @click="goToHome">去评分电影</el-button>
+            <el-empty :description="emptyDescription">
+              <el-button type="primary" @click="goToHome">去首页找电影评分</el-button>
             </el-empty>
           </div>
 
@@ -85,7 +111,7 @@
                     {{ movie.avg_rating || '暂无' }}
                   </div>
                   <div class="movie-score" v-if="movie.predict_score">
-                    预测评分: {{ movie.predict_score.toFixed(2) }}
+                    预测: {{ movie.predict_score.toFixed(1) }}
                   </div>
                 </div>
                 <div class="movie-title">{{ movie.title }}</div>
@@ -124,6 +150,37 @@ const tabTitle = computed(() => {
   return titles[activeTab.value] || '推荐电影'
 })
 
+// 算法说明
+const algorithmDescription = computed(() => {
+  const descriptions = {
+    content: {
+      title: '📊 基于内容的推荐',
+      desc: '根据您评分较高的电影，推荐与您喜好类型相似的电影。例如您喜欢科幻片，系统会推荐更多科幻类型的电影。'
+    },
+    collaborative: {
+      title: '👥 协同过滤推荐',
+      desc: '通过分析与您评分相似的其他用户的喜好，推荐他们喜欢但您还没看过的电影。"和你品味相似的人也喜欢这个"。'
+    },
+    svd: {
+      title: '🧮 SVD矩阵分解推荐',
+      desc: '利用奇异值分解技术，从海量评分数据中挖掘潜在的电影特征和用户偏好，预测您可能会对哪些电影给出高分。'
+    },
+    hybrid: {
+      title: '🌟 混合推荐',
+      desc: '综合以上三种推荐算法的结果，取交集或加权融合，为您提供最全面、最精准的个性化推荐。'
+    }
+  }
+  return descriptions[activeTab.value] || { title: '推荐算法', desc: '' }
+})
+
+// 空数据提示
+const emptyDescription = computed(() => {
+  if (recommendMovies.value.length === 0) {
+    return '暂无推荐数据，请先去首页浏览电影并评分，系统会根据您的喜好进行推荐'
+  }
+  return '暂无数据'
+})
+
 // ========================= 方法 =========================
 const goToMovie = (movieId) => {
   router.push(`/movie/${movieId}`)
@@ -140,7 +197,9 @@ const formatGenres = (genres) => {
 }
 
 // Tab 切换
-const handleTabClick = () => {
+const handleTabChange = (paneName) => {
+  console.log('切换推荐类型:', paneName)
+  activeTab.value = paneName
   getRecommendations()
 }
 
@@ -148,12 +207,13 @@ const handleTabClick = () => {
 const getRecommendations = async () => {
   if (!userInfo.value.user_id) return
 
+  console.log('获取推荐，类型:', activeTab.value, '用户ID:', userInfo.value.user_id)
   loading.value = true
   try {
     let res
     const params = {
       user_id: userInfo.value.user_id,
-      top_n: 12
+      top_n: 24  // 获取24个候选，前端随机选12个
     }
 
     switch (activeTab.value) {
@@ -173,8 +233,19 @@ const getRecommendations = async () => {
         res = await request.get('/recommend/hybrid', { params })
     }
 
+    console.log('推荐API响应:', res)
     if (res.code === 200) {
-      recommendMovies.value = res.data || []
+      const allMovies = res.data || []
+      // 随机选取12个电影
+      if (allMovies.length > 12) {
+        const shuffled = [...allMovies].sort(() => Math.random() - 0.5)
+        recommendMovies.value = shuffled.slice(0, 12)
+      } else {
+        recommendMovies.value = allMovies
+      }
+      if (recommendMovies.value.length === 0) {
+        ElMessage.info('暂无推荐数据，可能是因为您的评分数据不足')
+      }
     } else {
       ElMessage.warning(res.msg || '获取推荐失败')
     }

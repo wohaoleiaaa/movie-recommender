@@ -91,7 +91,7 @@
 
           <!-- 右侧：Tab 内容 -->
           <el-col :span="16">
-            <el-tabs v-model="activeTab" class="content-tabs">
+            <el-tabs v-model="activeTab" @tab-change="handleTabChange" class="content-tabs">
               <!-- 我的评分 -->
               <el-tab-pane label="我的评分" name="ratings">
                 <div v-if="ratings.length === 0" class="no-data">
@@ -314,12 +314,16 @@ const getFavorites = async () => {
         page_size: 8
       }
     })
+    console.log('收藏列表API响应:', res)
     if (res.code === 200) {
       favorites.value = res.data.list
       favoriteTotal.value = res.data.total
+    } else {
+      ElMessage.error(res.msg || '获取收藏失败')
     }
   } catch (error) {
     console.error('获取收藏列表失败', error)
+    ElMessage.error('获取收藏列表失败，请检查网络或后端服务')
   }
 }
 
@@ -333,12 +337,16 @@ const getHistories = async () => {
         page_size: 10
       }
     })
+    console.log('浏览历史API响应:', res)
     if (res.code === 200) {
       histories.value = res.data.list
       historyTotal.value = res.data.total
+    } else {
+      ElMessage.error(res.msg || '获取浏览历史失败')
     }
   } catch (error) {
     console.error('获取浏览历史失败', error)
+    ElMessage.error('获取浏览历史失败，请检查网络或后端服务')
   }
 }
 
@@ -380,21 +388,6 @@ const handleLogout = () => {
   router.push('/login')
 }
 
-// Tab 切换
-const handleTabClick = () => {
-  switch (activeTab.value) {
-    case 'ratings':
-      getRatings()
-      break
-    case 'favorites':
-      getFavorites()
-      break
-    case 'history':
-      getHistories()
-      break
-  }
-}
-
 // ========================= 初始化 =========================
 onMounted(() => {
   const user = localStorage.getItem('userInfo')
@@ -412,7 +405,27 @@ onMounted(() => {
   ]).finally(() => {
     loading.value = false
   })
+  
+  // 延迟加载其他标签页数据（当用户切换时加载）
+  // 这样可以让初始加载更快
 })
+
+// 监听标签页切换
+const handleTabChange = (paneName) => {
+  console.log('切换标签页:', paneName)
+  switch (paneName) {
+    case 'favorites':
+      if (favorites.value.length === 0) {
+        getFavorites()
+      }
+      break
+    case 'history':
+      if (histories.value.length === 0) {
+        getHistories()
+      }
+      break
+  }
+}
 </script>
 
 <style scoped>

@@ -845,7 +845,8 @@ def get_svd_recommend():
         user_preds = user_preds.drop(watched_movies, errors='ignore')
         
         # 取Top-N
-        top_movie_ids = user_preds.sort_values(ascending=False).head(top_n).index.tolist()
+        top_preds = user_preds.sort_values(ascending=False).head(top_n)
+        top_movie_ids = top_preds.index.tolist()
         
         # 获取电影详情
         conn = get_db_connection()
@@ -857,6 +858,9 @@ def get_svd_recommend():
                 top_movie_ids
             )
             rec_movies = cursor.fetchall()
+            # 添加预测评分到结果中
+            for movie in rec_movies:
+                movie['predict_score'] = float(top_preds[movie['movie_id']])
         else:
             rec_movies = []
         cursor.close()
