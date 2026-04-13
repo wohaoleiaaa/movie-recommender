@@ -310,7 +310,7 @@ def update_nickname():
     new_nickname = data.get('nickname')
 
     if not user_id or not new_nickname:
-        return jsonify({'code': 400, 'msg': '参数不能为空'})
+        return jsonify({'code': 400 , 'msg': '参数不能为空'})
 
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -876,7 +876,7 @@ def get_svd_recommend():
 # =========================
 @app.route('/api/interact/rate', methods=['POST'])
 def user_rate_movie():
-    """用户评分"""
+    """用户评分（加权平均，避免新评分对原有评分影响过大）"""
     data = request.get_json()
     user_id = data.get('user_id')
     movie_id = data.get('movie_id')
@@ -884,30 +884,82 @@ def user_rate_movie():
 
     if not all([user_id, movie_id, rating]):
         return jsonify({'code': 400, 'msg': '参数不能为空'})
+    
+    # 验证评分范围（0.5-10.0）
+    try:
+        rating = float(rating)
+        if rating < 0.5 or rating > 10.0:
+            return jsonify({'code': 400, 'msg': '评分必须在0.5-10.0之间'})
+    except:
+        return jsonify({'code': 400, 'msg': '评分格式错误'})
 
     conn = get_db_connection()
-    cursor = conn.cursor()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
 
     try:
+        # 1. 检查用户是否已经评过分
         cursor.execute(
-            "INSERT INTO user_rating (user_id, movie_id, rating) VALUES (%s, %s, %s) ON DUPLICATE KEY UPDATE rating = %s",
-            (user_id, movie_id, rating, rating)
+            "SELECT id, rating FROM user_rating WHERE user_id = %s AND movie_id = %s",
+            (user_id, movie_id)
         )
+        existing_rating = cursor.fetchone()
         
-        # 更新电影平均评分
-        cursor.execute("""
-            UPDATE movie SET 
-                avg_rating = (SELECT ROUND(AVG(rating), 2) FROM user_rating WHERE movie_id = %s),
-                rating_count = (SELECT COUNT(*) FROM user_rating WHERE movie_id = %s)
-            WHERE movie_id = %s
-        """, (movie_id, movie_id, movie_id))
+        # 2. 获取电影当前的评分信息
+        cursor.execute(
+            "SELECT avg_rating, rating_count FROM movie WHERE movie_id = %s",
+            (movie_id,)
+        )
+        movie_info = cursor.fetchone()
+        
+        if not movie_info:
+            return jsonify({'code': 404, 'msg': '电影不存在'})
+        
+        old_avg = float(movie_info['avg_rating']) if movie_info['avg_rating'] else 0
+        old_count = int(movie_info['rating_count']) if movie_info['rating_count'] else 0
+        
+        # 3. 插入或更新用户评分
+        if existing_rating:
+            # 用户已评过分，更新
+            cursor.execute(
+                "UPDATE user_rating SET rating = %s WHERE user_id = %s AND movie_id = %s",
+                (rating, user_id, movie_id)
+            )
+            # 重新计算平均分：(旧总分 - 旧评分 + 新评分) / 人数
+            new_avg = round((old_avg * old_count - float(existing_rating['rating']) + rating) / old_count, 2)
+        else:
+            # 新用户评分，插入
+            cursor.execute(
+                "INSERT INTO user_rating (user_id, movie_id, rating) VALUES (%s, %s, %s)",
+                (user_id, movie_id, rating)
+            )
+            # 新平均分：(旧总分 + 新评分) / (人数+1)
+            new_count = old_count + 1
+            new_avg = round((old_avg * old_count + rating) / new_count, 2)
+            old_count = new_count
+        
+        # 4. 更新电影的评分统计
+        cursor.execute(
+            "UPDATE movie SET avg_rating = %s, rating_count = %s WHERE movie_id = %s",
+            (new_avg, old_count, movie_id)
+        )
         
         conn.commit()
         
-        # 刷新评分数据
-        refresh_ratings()
+        # 5. 异步刷新推荐模型（不阻塞响应）
+        try:
+            from threading import Thread
+            Thread(target=refresh_ratings).start()
+        except:
+            pass
 
-        return jsonify({'code': 200, 'msg': '评分成功'})
+        return jsonify({
+            'code': 200, 
+            'msg': '评分成功',
+            'data': {
+                'new_avg_rating': new_avg,
+                'rating_count': old_count
+            }
+        })
     except Exception as e:
         conn.rollback()
         return jsonify({'code': 500, 'msg': f'评分失败：{str(e)}'})

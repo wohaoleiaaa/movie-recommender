@@ -62,12 +62,12 @@
                   <div class="rating-section">
                     <div class="avg-rating">
                       <span class="rating-value">{{ movie.avg_rating || '暂无' }}</span>
-                      <el-rate :model-value="movie.avg_rating" disabled />
+                      <el-rate :model-value="movie.avg_rating" :max="10" disabled />
                       <span class="rating-count">{{ movie.rating_count || 0 }} 人评分</span>
                     </div>
                     <div class="user-rating" v-if="movie.user_rating">
                       <span>我的评分：</span>
-                      <el-rate :model-value="movie.user_rating" disabled />
+                      <el-rate :model-value="movie.user_rating" :max="10" disabled />
                     </div>
                   </div>
                 </div>
@@ -179,10 +179,50 @@
     </el-container>
 
     <!-- 评分弹窗 -->
-    <el-dialog v-model="ratingDialogVisible" title="为电影评分" width="400px">
+    <el-dialog v-model="ratingDialogVisible" title="为电影评分" width="500px">
       <div class="rating-dialog">
-        <p>{{ movie.title }}</p>
-        <el-rate v-model="userRating" :max="5" allow-half show-score size="large" />
+        <p class="movie-title">{{ movie.title }}</p>
+        
+        <!-- 手动输入（主要方式） -->
+        <div class="rating-input-main">
+          <span class="label">请输入评分：</span>
+          <el-input-number 
+            v-model="userRating" 
+            :min="0.5" 
+            :max="10" 
+            :step="0.5"
+            :precision="1"
+            controls-position="right"
+            style="width: 180px"
+            size="large"
+          />
+          <span class="unit">/ 10 分</span>
+        </div>
+        
+        <!-- 快捷评分按钮 -->
+        <div class="quick-ratings">
+          <span class="label">或快捷选择：</span>
+          <div class="rating-buttons">
+            <el-button 
+              v-for="score in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]" 
+              :key="score"
+              :type="userRating === score ? 'primary' : 'default'"
+              size="small"
+              @click="userRating = score"
+            >
+              {{ score }}
+            </el-button>
+          </div>
+        </div>
+        
+        <!-- 评分提示 -->
+        <div class="rating-tips">
+          <el-tag size="small" type="info">0.5 - 2.0: 较差</el-tag>
+          <el-tag size="small" type="info">2.5 - 4.0: 一般</el-tag>
+          <el-tag size="small" type="info">4.5 - 6.0: 推荐</el-tag>
+          <el-tag size="small" type="success">6.5 - 8.0: 很好</el-tag>
+          <el-tag size="small" type="warning">8.5 - 10: 神作</el-tag>
+        </div>
       </div>
       <template #footer>
         <el-button @click="ratingDialogVisible = false">取消</el-button>
@@ -332,24 +372,46 @@ const showRatingDialog = () => {
 
 // 提交评分
 const submitRating = async () => {
+  console.log('准备提交评分:', {
+    user_id: userInfo.value.user_id,
+    movie_id: movie.value.movie_id,
+    rating: userRating.value
+  })
+  
   if (userRating.value <= 0) {
     ElMessage.warning('请选择评分')
     return
   }
+  
+  if (!userInfo.value.user_id) {
+    ElMessage.error('用户未登录')
+    return
+  }
+  
+  if (!movie.value.movie_id) {
+    ElMessage.error('电影ID不存在')
+    return
+  }
+  
   try {
     const res = await request.post('/interact/rate', {
       user_id: userInfo.value.user_id,
       movie_id: movie.value.movie_id,
       rating: userRating.value
     })
+    console.log('评分响应:', res)
+    
     if (res.code === 200) {
       ElMessage.success('评分成功')
       movie.value.user_rating = userRating.value
       ratingDialogVisible.value = false
       getMovieDetail() // 刷新详情
+    } else {
+      ElMessage.error(res.msg || '评分失败')
     }
   } catch (error) {
-    ElMessage.error('评分失败')
+    console.error('评分请求失败:', error)
+    ElMessage.error('评分失败：' + (error.message || '网络错误'))
   }
 }
 
@@ -606,9 +668,52 @@ onMounted(() => {
   text-align: center;
   padding: 20px 0;
 }
-.rating-dialog p {
-  margin-bottom: 20px;
-  font-size: 18px;
+.rating-dialog .movie-title {
+  margin-bottom: 30px;
+  font-size: 20px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.rating-input-main {
+  margin-bottom: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.rating-input-main .label {
+  color: #606266;
+  font-size: 15px;
   font-weight: 500;
+}
+.rating-input-main .unit {
+  color: #909399;
+  font-size: 15px;
+}
+
+.quick-ratings {
+  margin-bottom: 20px;
+}
+.quick-ratings .label {
+  display: block;
+  margin-bottom: 10px;
+  color: #606266;
+  font-size: 14px;
+  text-align: center;
+}
+.rating-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.rating-tips {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 15px;
 }
 </style>
