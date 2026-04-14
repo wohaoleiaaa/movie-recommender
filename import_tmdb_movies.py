@@ -7,6 +7,7 @@ import_tmdb_movies.py - 从 TMDB 导入中文电影数据。
 3. 项目根目录下的 .env（可由 .env.example 复制而来）
 """
 
+import os
 import time
 from datetime import datetime
 
@@ -19,10 +20,56 @@ from config import DB_CONFIG, DEFAULT_ADMIN_PASSWORD, TMDB_API_KEY
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 
-TOTAL_PAGES = 15
-REQUEST_DELAY = 0.5
-MAX_RETRIES = 3
-TIMEOUT = 15
+TMDB_MAX_PAGE_LIMIT = 500
+
+
+def _get_int_env(name, default):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _get_float_env(name, default):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+TOTAL_PAGES = max(1, min(_get_int_env("TMDB_IMPORT_PAGES", 15), TMDB_MAX_PAGE_LIMIT))
+REQUEST_DELAY = max(0.0, _get_float_env("TMDB_REQUEST_DELAY", 0.5))
+MAX_RETRIES = max(1, _get_int_env("TMDB_MAX_RETRIES", 3))
+TIMEOUT = max(5, _get_int_env("TMDB_TIMEOUT", 15))
+TARGET_MOVIE_COUNT = max(0, _get_int_env("TMDB_TARGET_COUNT", 0))
+BATCH_PAUSE_EVERY = max(0, _get_int_env("TMDB_BATCH_PAUSE_EVERY", 10))
+BATCH_PAUSE_SECONDS = max(0.0, _get_float_env("TMDB_BATCH_PAUSE_SECONDS", 2.0))
+
+TMDB_IMPORT_SOURCE = os.getenv("TMDB_IMPORT_SOURCE", "popular").strip().lower()
+TMDB_REGION = os.getenv("TMDB_REGION", "CN").strip().upper() or "CN"
+TMDB_LANGUAGE = os.getenv("TMDB_LANGUAGE", "zh-CN").strip() or "zh-CN"
+
+DISCOVER_YEAR_START = _get_int_env("TMDB_DISCOVER_YEAR_START", 1980)
+DISCOVER_YEAR_END = _get_int_env("TMDB_DISCOVER_YEAR_END", datetime.now().year)
+DISCOVER_PAGES_PER_YEAR = max(
+    1,
+    min(_get_int_env("TMDB_DISCOVER_PAGES_PER_YEAR", 50), TMDB_MAX_PAGE_LIMIT),
+)
+DISCOVER_SORT_BY = os.getenv("TMDB_DISCOVER_SORT_BY", "popularity.desc").strip() or "popularity.desc"
+
+
+def _normalize_year_range():
+    start_year = DISCOVER_YEAR_START
+    end_year = DISCOVER_YEAR_END
+    if start_year > end_year:
+        start_year, end_year = end_year, start_year
+    return start_year, end_year
 
 
 def get_db_connection():
@@ -96,7 +143,7 @@ def recreate_admin():
 def _request_tmdb(path, params, error_label):
     """统一处理 TMDB 请求与重试。"""
     url = f"{TMDB_BASE_URL}{path}"
-    base_params = {"api_key": TMDB_API_KEY, "language": "zh-CN"}
+    base_params = {"api_key": TMDB_API_KEY, "language": TMDB_LANGUAGE}
     merged_params = {**base_params, **params}
 
     for attempt in range(1, MAX_RETRIES + 1):
@@ -108,6 +155,21 @@ def _request_tmdb(path, params, error_label):
             print(f"      请求超时，重试 {attempt}/{MAX_RETRIES}")
         except requests.exceptions.ConnectionError as exc:
             print(f"      连接失败，重试 {attempt}/{MAX_RETRIES}: {exc}")
+        except requests.exceptions.HTTPError as exc:
+            status_code = getattr(exc.response, "status_code", None)
+            if status_code == 429:
+                retry_after = 2
+                if exc.response is not None:
+                    header_val = exc.response.headers.get("Retry-After")
+                    if header_val and str(header_val).isdigit():
+                        retry_after = max(1, int(header_val))
+                print(f"      TMDB 限流(429)，重试 {attempt}/{MAX_RETRIES}，等待 {retry_after} 秒")
+                if attempt < MAX_RETRIES:
+                    time.sleep(retry_after)
+                    continue
+            print(f"      获取{error_label}失败: HTTP {status_code} - {exc}")
+            if attempt == MAX_RETRIES:
+                return None
         except Exception as exc:
             print(f"      获取{error_label}失败: {exc}")
             if attempt == MAX_RETRIES:
@@ -123,10 +185,30 @@ def get_popular_movies(page=1):
     """获取热门电影列表。"""
     data = _request_tmdb(
         "/movie/popular",
-        {"region": "CN", "page": page},
+        {"region": TMDB_REGION, "page": page},
         f"第 {page} 页热门电影",
     )
     return data or {"results": []}
+
+
+def get_discover_movies(page=1, year=None):
+    """按 discover 接口获取电影列表，可按年份抓取。"""
+    params = {
+        "region": TMDB_REGION,
+        "page": page,
+        "sort_by": DISCOVER_SORT_BY,
+        "include_adult": "false",
+        "include_video": "false",
+    }
+    if year is not None:
+        params["primary_release_year"] = year
+
+    data = _request_tmdb(
+        "/discover/movie",
+        params,
+        f"discover 列表 年份={year}, page={page}",
+    )
+    return data or {"results": [], "total_pages": 0}
 
 
 def get_movie_details(movie_id):
@@ -246,6 +328,110 @@ def _get_existing_movie_count():
         conn.close()
 
 
+def _resolve_import_source(choice):
+    raw = (choice or "").strip().lower()
+    if not raw:
+        raw = TMDB_IMPORT_SOURCE
+
+    if raw in {"2", "discover", "full", "all", "year"}:
+        return "discover"
+    return "popular"
+
+
+def _collect_movies_from_popular():
+    all_movies = []
+    seen_ids = set()
+
+    print(f"\n开始获取热门电影列表，共 {TOTAL_PAGES} 页...")
+    if TARGET_MOVIE_COUNT > 0:
+        print(f"目标导入数量: 约 {TARGET_MOVIE_COUNT} 部（按去重后的电影数提前停止）")
+
+    for page in range(1, TOTAL_PAGES + 1):
+        print(f"  [{page}/{TOTAL_PAGES}] 获取热门电影列表")
+        data = get_popular_movies(page)
+        movies = data.get("results", [])
+
+        new_count = 0
+        for movie in movies:
+            movie_id = movie.get("id")
+            if not movie_id or movie_id in seen_ids:
+                continue
+            seen_ids.add(movie_id)
+            all_movies.append(movie)
+            new_count += 1
+
+        print(f"      本页新增 {new_count} 部，累计 {len(all_movies)} 部")
+        if TARGET_MOVIE_COUNT > 0 and len(all_movies) >= TARGET_MOVIE_COUNT:
+            all_movies = all_movies[:TARGET_MOVIE_COUNT]
+            print(f"      已达到目标数量 {TARGET_MOVIE_COUNT}，提前结束列表抓取")
+            break
+
+        if page < TOTAL_PAGES:
+            time.sleep(REQUEST_DELAY)
+
+    return all_movies
+
+
+def _collect_movies_from_discover():
+    all_movies = []
+    seen_ids = set()
+    start_year, end_year = _normalize_year_range()
+
+    print("\n开始按年份全量抓取（discover/movie）...")
+    print(f"年份范围: {start_year}-{end_year}")
+    print(f"每年最多抓取: {DISCOVER_PAGES_PER_YEAR} 页")
+    print(f"排序方式: {DISCOVER_SORT_BY}")
+    if TARGET_MOVIE_COUNT > 0:
+        print(f"目标导入数量: 约 {TARGET_MOVIE_COUNT} 部（按去重后的电影数提前停止）")
+
+    for year in range(start_year, end_year + 1):
+        print(f"\n  [年份 {year}] 开始抓取")
+        year_total_pages = DISCOVER_PAGES_PER_YEAR
+
+        for page in range(1, DISCOVER_PAGES_PER_YEAR + 1):
+            data = get_discover_movies(page=page, year=year)
+            movies = data.get("results", [])
+
+            if page == 1:
+                api_total_pages = int(data.get("total_pages") or 0)
+                if api_total_pages > 0:
+                    year_total_pages = min(api_total_pages, DISCOVER_PAGES_PER_YEAR, TMDB_MAX_PAGE_LIMIT)
+                print(f"      年份 {year} 可抓取页数: {year_total_pages}")
+
+            if not movies:
+                print(f"      第 {page} 页无数据，结束该年份抓取")
+                break
+
+            new_count = 0
+            for movie in movies:
+                movie_id = movie.get("id")
+                if not movie_id or movie_id in seen_ids:
+                    continue
+                seen_ids.add(movie_id)
+                all_movies.append(movie)
+                new_count += 1
+
+            print(f"      [{page}/{year_total_pages}] 本页新增 {new_count} 部，累计 {len(all_movies)} 部")
+
+            if TARGET_MOVIE_COUNT > 0 and len(all_movies) >= TARGET_MOVIE_COUNT:
+                all_movies = all_movies[:TARGET_MOVIE_COUNT]
+                print(f"      已达到目标数量 {TARGET_MOVIE_COUNT}，提前结束全量抓取")
+                return all_movies
+
+            if page >= year_total_pages:
+                break
+
+            time.sleep(REQUEST_DELAY)
+
+    return all_movies
+
+
+def _collect_movie_candidates(source_mode):
+    if source_mode == "discover":
+        return _collect_movies_from_discover()
+    return _collect_movies_from_popular()
+
+
 def import_movies():
     """导入主流程。"""
     print("=" * 60)
@@ -276,6 +462,17 @@ def import_movies():
         print("\n已选择增量导入模式。")
         should_clear = False
 
+    default_source_hint = "2" if TMDB_IMPORT_SOURCE == "discover" else "1"
+    print("\n请选择数据来源：")
+    print("  1. 热门榜导入（movie/popular）")
+    print("  2. 全量导入（discover/movie 按年份）")
+    source_choice = input(f"请输入选项 (1/2)，直接回车默认 {default_source_hint}：").strip()
+    source_mode = _resolve_import_source(source_choice)
+    if source_mode == "discover":
+        print("\n已选择全量导入（discover 按年份）。")
+    else:
+        print("\n已选择热门榜导入（popular）。")
+
     start_time = datetime.now()
 
     try:
@@ -283,18 +480,7 @@ def import_movies():
             existing_count = _get_existing_movie_count()
             print(f"当前数据库已有 {existing_count} 部电影")
 
-        print(f"\n开始获取电影列表，共 {TOTAL_PAGES} 页...")
-        all_movies = []
-
-        for page in range(1, TOTAL_PAGES + 1):
-            print(f"  [{page}/{TOTAL_PAGES}] 获取热门电影列表")
-            data = get_popular_movies(page)
-            movies = data.get("results", [])
-            all_movies.extend(movies)
-            print(f"      获取到 {len(movies)} 部电影")
-
-            if page < TOTAL_PAGES:
-                time.sleep(REQUEST_DELAY)
+        all_movies = _collect_movie_candidates(source_mode)
 
         print(f"\n共获取到 {len(all_movies)} 部电影的基础信息")
         print("开始抓取详情并写入数据库...\n")
@@ -331,9 +517,12 @@ def import_movies():
             else:
                 fail_count += 1
 
-            if index % 10 == 0:
-                print(f"  当前进度: {index}/{len(all_movies)}，暂停 2 秒")
-                time.sleep(2)
+            if BATCH_PAUSE_EVERY > 0 and index % BATCH_PAUSE_EVERY == 0:
+                if BATCH_PAUSE_SECONDS > 0:
+                    print(
+                        f"  当前进度: {index}/{len(all_movies)}，暂停 {BATCH_PAUSE_SECONDS:g} 秒"
+                    )
+                    time.sleep(BATCH_PAUSE_SECONDS)
             else:
                 time.sleep(REQUEST_DELAY)
 
