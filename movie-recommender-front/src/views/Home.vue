@@ -11,8 +11,8 @@
 
       <div class="page-stack" v-loading="loading">
         <HeroBanner
-          eyebrow="Hybrid Recommendation Product"
-          title="把搜索、内容发现和个性推荐放进同一个首页"
+          eyebrow="混合推荐系统"
+          title="搜索、发现和个性推荐汇聚一体"
           description="首页不再只是电影列表。它先给出推荐系统的产品定位，再把搜索入口、热门内容和新片流统一成一条更清晰的用户路径。"
           :metrics="heroMetrics"
         >
@@ -20,7 +20,7 @@
             <div class="hero-search">
               <el-input
                 v-model="searchKeyword"
-                placeholder="搜索电影名称、类型或你想重看的片子"
+                placeholder="搜索电影名称"
                 @keyup.enter="handleSearchButtonClick"
                 @clear="handleClearSearch"
                 clearable
@@ -33,9 +33,8 @@
           <template #aside>
             <div class="hero-gallery">
               <div class="hero-gallery__card hero-gallery__card--primary">
-                <span>当前会话</span>
+                <span>欢迎</span>
                 <strong>{{ userInfo.nickname || userInfo.username || '用户' }}</strong>
-                <p>系统会把你的浏览、评分和收藏动作同步回推荐通道。</p>
               </div>
               <div class="hero-gallery__stack">
                 <article
@@ -168,6 +167,7 @@ import EmptyState from '../components/common/EmptyState.vue'
 import SectionHeader from '../components/common/SectionHeader.vue'
 import MovieCard from '../components/movie/MovieCard.vue'
 import request from '../utils/request'
+import { loadUserInfo } from '../utils/auth'
 
 const router = useRouter()
 
@@ -299,15 +299,15 @@ const handleLogout = () => {
   })
 }
 
-onMounted(() => {
-  const user = localStorage.getItem('userInfo')
+onMounted(async () => {
+  const user = await loadUserInfo()
   if (!user) {
     ElMessage.error('请先登录')
     router.push('/login')
     return
   }
 
-  userInfo.value = JSON.parse(user)
+  userInfo.value = user
   loading.value = true
 
   Promise.all([getHotMovies(), getNewMovies()])

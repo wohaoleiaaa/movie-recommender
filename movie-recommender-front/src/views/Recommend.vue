@@ -5,7 +5,7 @@
         :user="userInfo"
         active-path="/recommend"
         title="Movie Recommender"
-        subtitle="推荐中心"
+        subtitle="推荐"
         @logout="handleLogout"
       />
 
@@ -93,6 +93,7 @@ import SectionHeader from '../components/common/SectionHeader.vue'
 import MovieCard from '../components/movie/MovieCard.vue'
 import RecommendationOverview from '../components/recommend/RecommendationOverview.vue'
 import request from '../utils/request'
+import { loadUserInfo } from '../utils/auth'
 
 const router = useRouter()
 
@@ -250,15 +251,15 @@ const handleLogout = () => {
   })
 }
 
-onMounted(() => {
-  const user = localStorage.getItem('userInfo')
+onMounted(async () => {
+  const user = await loadUserInfo()
   if (!user) {
     ElMessage.error('请先登录')
     router.push('/login')
     return
   }
 
-  userInfo.value = JSON.parse(user)
+  userInfo.value = user
 
   Promise.all([getStats(), getRecommendations()]).catch(error => {
     console.error('初始化推荐页失败', error)

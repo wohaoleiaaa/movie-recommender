@@ -5,7 +5,7 @@
         :user="userInfo"
         active-path="/user-info"
         title="Movie Recommender"
-        subtitle="我的画像"
+        subtitle="我的"
         @logout="handleLogout"
       />
 
@@ -191,6 +191,7 @@ import MediaListItem from '../components/profile/MediaListItem.vue'
 import PreferenceInsight from '../components/profile/PreferenceInsight.vue'
 import ProfileSummary from '../components/profile/ProfileSummary.vue'
 import request from '../utils/request'
+import { loadUserInfo } from '../utils/auth'
 
 const router = useRouter()
 
@@ -397,15 +398,15 @@ const handleLogout = () => {
   })
 }
 
-onMounted(() => {
-  const user = localStorage.getItem('userInfo')
+onMounted(async () => {
+  const user = await loadUserInfo()
   if (!user) {
     ElMessage.error('请先登录')
     router.push('/login')
     return
   }
 
-  userInfo.value = JSON.parse(user)
+  userInfo.value = user
   loading.value = true
 
   Promise.all([getStats(), getRatings(), getFavorites(), getHistories()])

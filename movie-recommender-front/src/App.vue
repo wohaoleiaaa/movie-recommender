@@ -4,9 +4,8 @@
     <div class="app-shell__glow app-shell__glow--right"></div>
     <div class="app-shell__content">
       <router-view v-slot="{ Component }">
-        <transition name="page-fade" mode="out-in">
-          <component :is="Component" />
-        </transition>
+        <component v-if="Component" :is="Component" :key="$route.fullPath" />
+        <div v-if="!Component" class="route-fallback">页面加载中...</div>
       </router-view>
     </div>
   </div>
@@ -49,5 +48,13 @@
 .app-shell__content {
   position: relative;
   z-index: 1;
+}
+
+.route-fallback {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  color: rgba(31, 35, 40, 0.7);
+  font-size: 14px;
 }
 </style>

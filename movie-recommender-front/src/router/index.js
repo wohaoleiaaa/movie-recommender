@@ -5,7 +5,6 @@ import Recommend from '../views/Recommend.vue'
 import UserInfo from '../views/UserInfo.vue'
 import MovieDetail from '../views/MovieDetail.vue'
 import Admin from '../views/Admin.vue'
-import request from '../utils/request'
 
 const routes = [
   {
@@ -51,43 +50,40 @@ const routes = [
 
 const router = createRouter({
   history: createWebHistory(),
-  routes
+  routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) {
+      return savedPosition
+    }
+    if (to.hash) {
+      return { el: to.hash, top: 0, behavior: 'smooth' }
+    }
+    return { left: 0, top: 0, behavior: 'auto' }
+  }
 })
 
-// 路由守卫：通过服务端会话确认登录状态和管理员权限
-router.beforeEach(async (to, from, next) => {
-  if (!to.meta.requiresAuth) {
-    if (to.path === '/login') {
-      try {
-        const res = await request.get('/user/me')
-        if (res.code === 200) {
-          localStorage.setItem('userInfo', JSON.stringify(res.data))
-          return next('/home')
-        }
-      } catch (error) {
-        localStorage.removeItem('userInfo')
-      }
-    }
-    return next()
-  }
-
+const readLocalUser = () => {
+  const local = localStorage.getItem('userInfo')
+  if (!local) return null
   try {
-    const res = await request.get('/user/me')
-    if (res.code !== 200) {
-      throw new Error('invalid auth state')
-    }
-
-    localStorage.setItem('userInfo', JSON.stringify(res.data))
-
-    if (to.meta.requiresAdmin && res.data.role !== 1) {
-      return next('/home')
-    }
-
-    return next()
+    return JSON.parse(local)
   } catch (error) {
     localStorage.removeItem('userInfo')
-    return next('/login')
+    return null
   }
+}
+
+// 路由守卫：仅做本地快速校验，避免守卫内网络请求造成页面空白等待
+router.beforeEach(to => {
+  const localUser = readLocalUser()
+
+  if (!to.meta.requiresAuth) {
+    return true
+  }
+
+  if (!localUser) return '/login'
+  if (to.meta.requiresAdmin && localUser.role !== 1) return '/home'
+  return true
 })
 
 export default router

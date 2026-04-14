@@ -24,9 +24,6 @@ request.interceptors.response.use(
   error => {
     if (error.response?.status === 401) {
       clearUserState()
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login'
-      }
     }
     return Promise.reject(error)
   }

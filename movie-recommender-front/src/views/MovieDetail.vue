@@ -237,6 +237,7 @@ import SectionHeader from '../components/common/SectionHeader.vue'
 import AppHeader from '../components/layout/AppHeader.vue'
 import PageContainer from '../components/layout/PageContainer.vue'
 import request from '../utils/request'
+import { loadUserInfo } from '../utils/auth'
 
 const router = useRouter()
 const route = useRoute()
@@ -426,15 +427,15 @@ watch(
   }
 )
 
-onMounted(() => {
-  const user = localStorage.getItem('userInfo')
+onMounted(async () => {
+  const user = await loadUserInfo()
   if (!user) {
     ElMessage.error('请先登录')
     router.push('/login')
     return
   }
 
-  userInfo.value = JSON.parse(user)
+  userInfo.value = user
   getMovieDetail()
   getSimilarMovies()
   getComments()
