@@ -275,10 +275,15 @@
           <!-- 评论审核 -->
           <div v-if="activeMenu === 'comments'" class="comment-management">
             <div class="toolbar">
-              <el-select v-model="commentFilter" placeholder="筛选评论" style="width: 200px">
+              <el-select
+                v-model="commentFilter"
+                placeholder="筛选评论"
+                style="width: 200px"
+                @change="handleCommentFilterChange"
+              >
                 <el-option label="全部" value="all" />
                 <el-option label="未审核" value="pending" />
-                <el-option label="已显示" value="approved" />
+                <el-option label="已通过" value="approved" />
                 <el-option label="已隐藏" value="hidden" />
               </el-select>
             </div>
@@ -290,20 +295,37 @@
               <el-table-column prop="content" label="评论内容" min-width="300" />
               <el-table-column prop="status" label="状态" width="100">
                 <template #default="{ row }">
-                  <el-tag :type="row.status === 1 ? 'success' : 'danger'">
-                    {{ row.status === 1 ? '显示' : '隐藏' }}
+                  <el-tag :type="row.status === 1 ? 'success' : row.status === 2 ? 'warning' : 'danger'">
+                    {{ row.status === 1 ? '已通过' : row.status === 2 ? '待审核' : '已隐藏' }}
                   </el-tag>
                 </template>
               </el-table-column>
               <el-table-column prop="create_time" label="评论时间" width="180" />
-              <el-table-column label="操作" width="150" fixed="right">
+              <el-table-column label="操作" width="220" fixed="right">
                 <template #default="{ row }">
                   <el-button
+                    v-if="row.status === 2"
                     size="small"
-                    :type="row.status === 1 ? 'warning' : 'success'"
-                    @click="toggleCommentStatus(row)"
+                    type="success"
+                    @click="updateCommentStatus(row, 1)"
                   >
-                    {{ row.status === 1 ? '隐藏' : '显示' }}
+                    通过
+                  </el-button>
+                  <el-button
+                    v-if="row.status !== 0"
+                    size="small"
+                    type="warning"
+                    @click="updateCommentStatus(row, 0)"
+                  >
+                    隐藏
+                  </el-button>
+                  <el-button
+                    v-else
+                    size="small"
+                    type="success"
+                    @click="updateCommentStatus(row, 1)"
+                  >
+                    显示
                   </el-button>
                   <el-button size="small" type="danger" @click="deleteComment(row)">
                     删除
@@ -332,6 +354,12 @@
       width="600px"
     >
       <el-form :model="movieForm" label-width="100px">
+        <el-form-item label="电影ID">
+          <el-input
+            :model-value="isEditMovie ? movieForm.movie_id : '新增时后台自动生成'"
+            disabled
+          />
+        </el-form-item>
         <el-form-item label="电影名称" required>
           <el-input v-model="movieForm.title" placeholder="请输入电影名称" />
         </el-form-item>
@@ -367,6 +395,12 @@
   </div>
 </template>
 
+<script>
+export default {
+  name: 'AdminView'
+}
+</script>
+
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -378,8 +412,7 @@ import {
   ChatDotRound,
   Star,
   Search,
-  Plus,
-  ArrowLeft
+  Plus
 } from '@element-plus/icons-vue'
 import request from '../utils/request'
 
@@ -538,7 +571,10 @@ const submitMovieForm = async () => {
     }
 
     if (res.code === 200) {
-      ElMessage.success(isEditMovie.value ? '更新成功' : '添加成功')
+      const successText = isEditMovie.value
+        ? res.msg
+        : `${res.msg}${res.data?.movie_id ? `，电影ID：${res.data.movie_id}` : ''}`
+      ElMessage.success(successText)
       movieDialogVisible.value = false
       getMovies()
     } else {
@@ -655,17 +691,21 @@ const getComments = async () => {
   }
 }
 
-// 切换评论状态
-const toggleCommentStatus = async (row) => {
+const handleCommentFilterChange = () => {
+  commentPage.value = 1
+  getComments()
+}
+
+// 更新评论状态
+const updateCommentStatus = async (row, status) => {
   try {
-    const newStatus = row.status === 1 ? 0 : 1
     const res = await request.post('/admin/comment/toggle-status', {
       comment_id: row.id,
-      status: newStatus
+      status
     })
 
     if (res.code === 200) {
-      ElMessage.success(newStatus === 1 ? '已显示' : '已隐藏')
+      ElMessage.success(res.msg || '操作成功')
       getComments()
     } else {
       ElMessage.error(res.msg)

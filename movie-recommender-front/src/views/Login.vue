@@ -48,6 +48,12 @@
   </div>
 </template>
 
+<script>
+export default {
+  name: 'LoginView'
+}
+</script>
+
 <script setup>
 // 引入 Vue 核心功能
 import { ref, reactive } from 'vue'

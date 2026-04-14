@@ -424,7 +424,7 @@ const submitComment = async () => {
       content: commentContent.value
     })
     if (res.code === 200) {
-      ElMessage.success('评论成功')
+      ElMessage.success(res.msg || '评论提交成功')
       commentContent.value = ''
       commentPage.value = 1
       getComments()

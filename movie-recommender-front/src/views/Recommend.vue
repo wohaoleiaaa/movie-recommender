@@ -125,6 +125,12 @@
   </div>
 </template>
 
+<script>
+export default {
+  name: 'RecommendView'
+}
+</script>
+
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'

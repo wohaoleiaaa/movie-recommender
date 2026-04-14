@@ -89,7 +89,7 @@ CREATE TABLE movie_comment (
     user_id INT NOT NULL COMMENT '用户ID',
     movie_id INT NOT NULL COMMENT '电影ID',
     content TEXT NOT NULL COMMENT '评论内容',
-    status TINYINT DEFAULT 1 COMMENT '状态：0隐藏 1显示',
+    status TINYINT DEFAULT 2 COMMENT '状态：0隐藏 1显示 2待审核',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '评论时间',
     INDEX idx_user_id (user_id),
     INDEX idx_movie_id (movie_id),

@@ -12,6 +12,38 @@ from utils.auth import get_current_user, login_required
 recommend_bp = Blueprint("recommend", __name__)
 
 
+def _fetch_movies_in_order(movie_ids, extra_fields=None):
+    """按给定 movie_id 顺序返回仍可展示的电影详情。"""
+    if not movie_ids:
+        return []
+
+    select_fields = ["movie_id", "title", "genres", "poster_url", "avg_rating"]
+    if extra_fields:
+        select_fields.extend(extra_fields)
+
+    field_sql = ", ".join(select_fields)
+    placeholders = ",".join(["%s"] * len(movie_ids))
+
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    try:
+        cursor.execute(
+            f"""
+            SELECT {field_sql}
+            FROM movie
+            WHERE status = 1 AND movie_id IN ({placeholders})
+            """,
+            movie_ids,
+        )
+        rows = cursor.fetchall()
+    finally:
+        cursor.close()
+        conn.close()
+
+    movie_map = {row["movie_id"]: row for row in rows}
+    return [movie_map[movie_id] for movie_id in movie_ids if movie_id in movie_map]
+
+
 @recommend_bp.route("/hybrid", methods=["GET"])
 @login_required
 def get_hybrid_recommend():
@@ -20,37 +52,14 @@ def get_hybrid_recommend():
     top_n = request.args.get("top_n", 10, type=int)
 
     try:
-        user_rating_count = len(engine.ratings[engine.ratings["user_id"] == user_id])
+        state = engine.get_state()
+        ratings_df = state["ratings"]
+        user_rating_count = len(ratings_df[ratings_df["user_id"] == user_id])
         if user_rating_count == 0:
             return get_hot_recommend()
 
-        top_movie_ids = engine.hybrid_recommend(user_id=user_id, top_n=top_n)
-
-        conn = get_db_connection()
-        cursor = conn.cursor(pymysql.cursors.DictCursor)
-        try:
-            if not top_movie_ids:
-                rec_result = []
-            else:
-                format_strings = ",".join(["%s"] * len(top_movie_ids))
-                cursor.execute(
-                    f"""
-                    SELECT movie_id, title, genres, release_date, poster_url, avg_rating
-                    FROM movie
-                    WHERE movie_id IN ({format_strings})
-                    """,
-                    top_movie_ids,
-                )
-                rec_movies = cursor.fetchall()
-                rec_movies_dict = {movie["movie_id"]: movie for movie in rec_movies}
-                rec_result = [
-                    rec_movies_dict[movie_id]
-                    for movie_id in top_movie_ids
-                    if movie_id in rec_movies_dict
-                ]
-        finally:
-            cursor.close()
-            conn.close()
+        top_movie_ids = engine.hybrid_recommend(user_id=user_id, top_n=top_n, state=state)
+        rec_result = _fetch_movies_in_order(top_movie_ids, extra_fields=["release_date"])
 
         return jsonify(
             {
@@ -128,37 +137,20 @@ def get_similar_movies(movie_id):
     top_n = request.args.get("top_n", 6, type=int)
 
     try:
-        if movie_id not in engine.content_movie_id_to_idx:
+        state = engine.get_state()
+        movies_df = state["movies"]
+        content_sim_matrix_arr = state["content_sim_matrix"]
+        content_movie_id_to_idx_map = state["content_movie_id_to_idx"]
+
+        if movie_id not in content_movie_id_to_idx_map:
             return jsonify({"code": 404, "msg": "电影不存在"})
 
-        idx = engine.content_movie_id_to_idx[movie_id]
-        sim_scores = list(enumerate(engine.content_sim_matrix[idx]))
+        idx = content_movie_id_to_idx_map[movie_id]
+        sim_scores = list(enumerate(content_sim_matrix_arr[idx]))
         sim_scores = sorted(sim_scores, key=lambda item: item[1], reverse=True)
         sim_scores = sim_scores[1 : top_n + 1]
-        similar_movie_ids = [
-            engine.movies.iloc[item[0]]["movie_id"]
-            for item in sim_scores
-        ]
-
-        if not similar_movie_ids:
-            return jsonify({"code": 200, "msg": "获取成功", "data": []})
-
-        conn = get_db_connection()
-        cursor = conn.cursor(pymysql.cursors.DictCursor)
-        try:
-            format_strings = ",".join(["%s"] * len(similar_movie_ids))
-            cursor.execute(
-                f"""
-                SELECT movie_id, title, genres, poster_url, avg_rating
-                FROM movie
-                WHERE movie_id IN ({format_strings})
-                """,
-                similar_movie_ids,
-            )
-            similar_movies = cursor.fetchall()
-        finally:
-            cursor.close()
-            conn.close()
+        similar_movie_ids = [movies_df.iloc[item[0]]["movie_id"] for item in sim_scores]
+        similar_movies = _fetch_movies_in_order(similar_movie_ids)
 
         return jsonify({"code": 200, "msg": "获取成功", "data": similar_movies})
     except Exception as exc:
@@ -173,52 +165,37 @@ def get_content_recommend():
     top_n = request.args.get("top_n", 10, type=int)
 
     try:
-        user_likes = engine.ratings[
-            (engine.ratings["user_id"] == user_id) & (engine.ratings["rating"] >= 4.0)
-        ]
+        state = engine.get_state()
+        ratings_df = state["ratings"]
+        movies_df = state["movies"]
+        content_sim_matrix_arr = state["content_sim_matrix"]
+        content_movie_id_to_idx_map = state["content_movie_id_to_idx"]
+        user_likes = ratings_df[(ratings_df["user_id"] == user_id) & (ratings_df["rating"] >= 4.0)]
 
         if len(user_likes) == 0:
             return get_hot_recommend()
 
-        scores = np.zeros(len(engine.movies))
+        scores = np.zeros(len(movies_df))
         for _, row in user_likes.iterrows():
             movie_id = row["movie_id"]
             rating = row["rating"]
-            if movie_id in engine.content_movie_id_to_idx:
-                idx = engine.content_movie_id_to_idx[movie_id]
-                scores += engine.content_sim_matrix[idx] * rating
+            if movie_id in content_movie_id_to_idx_map:
+                idx = content_movie_id_to_idx_map[movie_id]
+                scores += content_sim_matrix_arr[idx] * rating
 
         movie_scores = list(enumerate(scores))
         movie_scores = sorted(movie_scores, key=lambda item: item[1], reverse=True)
 
-        watched_movies = engine.ratings[engine.ratings["user_id"] == user_id]["movie_id"].tolist()
+        watched_movies = ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist()
         recommend_ids = []
         for idx, score in movie_scores:
-            movie_id = engine.movies.iloc[idx]["movie_id"]
+            movie_id = movies_df.iloc[idx]["movie_id"]
             if movie_id not in watched_movies and score > 0:
                 recommend_ids.append(movie_id)
             if len(recommend_ids) >= top_n:
                 break
 
-        conn = get_db_connection()
-        cursor = conn.cursor(pymysql.cursors.DictCursor)
-        try:
-            if not recommend_ids:
-                rec_movies = []
-            else:
-                format_strings = ",".join(["%s"] * len(recommend_ids))
-                cursor.execute(
-                    f"""
-                    SELECT movie_id, title, genres, poster_url, avg_rating
-                    FROM movie
-                    WHERE movie_id IN ({format_strings})
-                    """,
-                    recommend_ids,
-                )
-                rec_movies = cursor.fetchall()
-        finally:
-            cursor.close()
-            conn.close()
+        rec_movies = _fetch_movies_in_order(recommend_ids)
 
         return jsonify({"code": 200, "msg": "推荐成功", "data": rec_movies})
     except Exception as exc:
@@ -233,20 +210,27 @@ def get_collaborative_recommend():
     top_n = request.args.get("top_n", 10, type=int)
 
     try:
-        if user_id not in engine.user_movie_matrix.index or len(engine.item_sim_matrix) == 0:
+        state = engine.get_state()
+        ratings_df = state["ratings"]
+        user_movie_matrix_df = state["user_movie_matrix"]
+        item_sim_matrix_arr = state["item_sim_matrix"]
+        item_movie_id_to_idx_map = state["item_movie_id_to_idx"]
+        active_movie_ids = set(state["movies"]["movie_id"].tolist())
+
+        if user_id not in user_movie_matrix_df.index or len(item_sim_matrix_arr) == 0:
             return get_hot_recommend()
 
-        user_ratings = engine.user_movie_matrix.loc[user_id]
+        user_ratings = user_movie_matrix_df.loc[user_id]
         watched = user_ratings[user_ratings > 0]
 
-        scores = np.zeros(engine.item_sim_matrix.shape[0])
-        sim_sums = np.zeros(engine.item_sim_matrix.shape[0])
+        scores = np.zeros(item_sim_matrix_arr.shape[0])
+        sim_sums = np.zeros(item_sim_matrix_arr.shape[0])
 
         for movie_id, rating in watched.items():
-            if movie_id in engine.item_movie_id_to_idx:
-                idx = engine.item_movie_id_to_idx[movie_id]
-                scores += engine.item_sim_matrix[idx] * rating
-                sim_sums += engine.item_sim_matrix[idx]
+            if movie_id in item_movie_id_to_idx_map:
+                idx = item_movie_id_to_idx_map[movie_id]
+                scores += item_sim_matrix_arr[idx] * rating
+                sim_sums += item_sim_matrix_arr[idx]
 
         sim_sums[sim_sums == 0] = 1
         scores = scores / sim_sums
@@ -254,34 +238,16 @@ def get_collaborative_recommend():
         movie_scores = list(enumerate(scores))
         movie_scores = sorted(movie_scores, key=lambda item: item[1], reverse=True)
 
-        watched_movies = engine.ratings[engine.ratings["user_id"] == user_id]["movie_id"].tolist()
+        watched_movies = ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist()
         recommend_ids = []
         for idx, score in movie_scores:
-            movie_id = engine.user_movie_matrix.columns[idx]
-            if movie_id not in watched_movies and score > 0:
+            movie_id = user_movie_matrix_df.columns[idx]
+            if movie_id in active_movie_ids and movie_id not in watched_movies and score > 0:
                 recommend_ids.append(movie_id)
             if len(recommend_ids) >= top_n:
                 break
 
-        conn = get_db_connection()
-        cursor = conn.cursor(pymysql.cursors.DictCursor)
-        try:
-            if not recommend_ids:
-                rec_movies = []
-            else:
-                format_strings = ",".join(["%s"] * len(recommend_ids))
-                cursor.execute(
-                    f"""
-                    SELECT movie_id, title, genres, poster_url, avg_rating
-                    FROM movie
-                    WHERE movie_id IN ({format_strings})
-                    """,
-                    recommend_ids,
-                )
-                rec_movies = cursor.fetchall()
-        finally:
-            cursor.close()
-            conn.close()
+        rec_movies = _fetch_movies_in_order(recommend_ids)
 
         return jsonify({"code": 200, "msg": "推荐成功", "data": rec_movies})
     except Exception as exc:
@@ -296,37 +262,24 @@ def get_svd_recommend():
     top_n = request.args.get("top_n", 10, type=int)
 
     try:
-        if len(engine.svd_pred_df) == 0 or user_id not in engine.svd_pred_df.index:
+        state = engine.get_state()
+        ratings_df = state["ratings"]
+        active_movie_ids = set(state["movies"]["movie_id"].tolist())
+        svd_pred_df_local = state["svd_pred_df"]
+
+        if len(svd_pred_df_local) == 0 or user_id not in svd_pred_df_local.index:
             return get_hot_recommend()
 
-        user_preds = engine.svd_pred_df.loc[user_id]
-        watched_movies = engine.ratings[engine.ratings["user_id"] == user_id]["movie_id"].tolist()
+        user_preds = svd_pred_df_local.loc[user_id]
+        watched_movies = ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist()
         user_preds = user_preds.drop(watched_movies, errors="ignore")
+        user_preds = user_preds[user_preds.index.isin(active_movie_ids)]
 
         top_preds = user_preds.sort_values(ascending=False).head(top_n)
         top_movie_ids = top_preds.index.tolist()
-
-        conn = get_db_connection()
-        cursor = conn.cursor(pymysql.cursors.DictCursor)
-        try:
-            if not top_movie_ids:
-                rec_movies = []
-            else:
-                format_strings = ",".join(["%s"] * len(top_movie_ids))
-                cursor.execute(
-                    f"""
-                    SELECT movie_id, title, genres, poster_url, avg_rating
-                    FROM movie
-                    WHERE movie_id IN ({format_strings})
-                    """,
-                    top_movie_ids,
-                )
-                rec_movies = cursor.fetchall()
-                for movie in rec_movies:
-                    movie["predict_score"] = float(top_preds[movie["movie_id"]])
-        finally:
-            cursor.close()
-            conn.close()
+        rec_movies = _fetch_movies_in_order(top_movie_ids)
+        for movie in rec_movies:
+            movie["predict_score"] = float(top_preds[movie["movie_id"]])
 
         return jsonify({"code": 200, "msg": "推荐成功", "data": rec_movies})
     except Exception as exc:

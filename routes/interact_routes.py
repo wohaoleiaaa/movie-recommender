@@ -217,11 +217,14 @@ def add_comment():
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "INSERT INTO movie_comment (user_id, movie_id, content) VALUES (%s, %s, %s)",
-            (user_id, movie_id, content),
+            """
+            INSERT INTO movie_comment (user_id, movie_id, content, status)
+            VALUES (%s, %s, %s, %s)
+            """,
+            (user_id, movie_id, content, 2),
         )
         conn.commit()
-        return jsonify({"code": 200, "msg": "评论成功"})
+        return jsonify({"code": 200, "msg": "评论已提交，等待审核"})
     except Exception as exc:
         conn.rollback()
         return jsonify({"code": 500, "msg": f"评论失败：{str(exc)}"})

@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request
 import pymysql
 
 from db import get_db_connection
+from recommenders import engine
 from utils.auth import admin_required, get_current_user
 
 
@@ -78,10 +79,19 @@ def get_movie_detail(movie_id):
     conn = get_db_connection()
     cursor = conn.cursor(pymysql.cursors.DictCursor)
     try:
-        cursor.execute("SELECT * FROM movie WHERE movie_id = %s", (movie_id,))
+        cursor.execute(
+            "UPDATE movie SET view_count = view_count + 1 WHERE movie_id = %s AND status = 1",
+            (movie_id,),
+        )
+        if cursor.rowcount == 0:
+            conn.rollback()
+            return jsonify({"code": 404, "msg": "电影不存在或已下架"})
+
+        cursor.execute("SELECT * FROM movie WHERE movie_id = %s AND status = 1", (movie_id,))
         movie = cursor.fetchone()
         if not movie:
-            return jsonify({"code": 404, "msg": "电影不存在"})
+            conn.rollback()
+            return jsonify({"code": 404, "msg": "电影不存在或已下架"})
 
         if movie.get("create_time"):
             movie["create_time"] = movie["create_time"].strftime("%Y-%m-%d %H:%M:%S")
@@ -105,11 +115,11 @@ def get_movie_detail(movie_id):
             )
             movie["is_favorite"] = cursor.fetchone() is not None
 
-        cursor.execute("UPDATE movie SET view_count = view_count + 1 WHERE movie_id = %s", (movie_id,))
         conn.commit()
 
         return jsonify({"code": 200, "msg": "获取成功", "data": movie})
     except Exception as exc:
+        conn.rollback()
         return jsonify({"code": 500, "msg": f"获取失败：{str(exc)}"})
     finally:
         cursor.close()
@@ -122,7 +132,7 @@ def get_genres():
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute("SELECT DISTINCT genres FROM movie WHERE genres IS NOT NULL")
+        cursor.execute("SELECT DISTINCT genres FROM movie WHERE status = 1 AND genres IS NOT NULL")
         results = cursor.fetchall()
         genres_set = set()
         for row in results:
@@ -175,7 +185,9 @@ def update_movie():
             params,
         )
         conn.commit()
-        return jsonify({"code": 200, "msg": "更新成功"})
+        sync_ok = engine.refresh_all()
+        msg = "更新成功" if sync_ok else "更新成功，但推荐引擎同步失败，请重启后端"
+        return jsonify({"code": 200, "msg": msg})
     except Exception as exc:
         conn.rollback()
         return jsonify({"code": 500, "msg": f"更新失败：{str(exc)}"})

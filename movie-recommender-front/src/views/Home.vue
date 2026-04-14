@@ -169,6 +169,12 @@
   </div>
 </template>
 
+<script>
+export default {
+  name: 'HomeView'
+}
+</script>
+
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'

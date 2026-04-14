@@ -4,10 +4,37 @@ from flask import Blueprint, jsonify, request
 import pymysql
 
 from db import get_db_connection
+from recommenders import engine
 from utils.auth import admin_required, get_current_user
 
 
 admin_bp = Blueprint("admin", __name__)
+
+MANUAL_MOVIE_ID_START = 1000000000
+
+
+def _generate_manual_movie_id(cursor):
+    """为后台手动新增电影分配保留区间内的主键。"""
+    cursor.execute(
+        """
+        SELECT MAX(movie_id) AS max_id
+        FROM movie
+        WHERE movie_id >= %s
+        """,
+        (MANUAL_MOVIE_ID_START,),
+    )
+    row = cursor.fetchone()
+    if row and row[0]:
+        return int(row[0]) + 1
+    return MANUAL_MOVIE_ID_START
+
+
+def _refresh_recommender_message(success_msg):
+    """后台电影数据改动后统一返回推荐引擎同步结果。"""
+    sync_ok = engine.refresh_all()
+    if sync_ok:
+        return success_msg
+    return f"{success_msg}，但推荐引擎同步失败，请重启后端"
 
 
 @admin_bp.route("/stats", methods=["GET"])
@@ -128,6 +155,10 @@ def admin_add_movie():
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
+        movie_id = data.get("movie_id")
+        if movie_id in (None, ""):
+            movie_id = _generate_manual_movie_id(cursor)
+
         cursor.execute(
             """
             INSERT INTO movie (
@@ -136,7 +167,7 @@ def admin_add_movie():
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 1)
             """,
             (
-                data.get("movie_id"),
+                movie_id,
                 data.get("title"),
                 data.get("genres"),
                 data.get("release_date"),
@@ -147,7 +178,13 @@ def admin_add_movie():
             ),
         )
         conn.commit()
-        return jsonify({"code": 200, "msg": "添加成功"})
+        return jsonify(
+            {
+                "code": 200,
+                "msg": _refresh_recommender_message("添加成功"),
+                "data": {"movie_id": movie_id},
+            }
+        )
     except Exception as exc:
         conn.rollback()
         return jsonify({"code": 500, "msg": f"添加失败：{str(exc)}"})
@@ -193,7 +230,7 @@ def admin_update_movie():
             params,
         )
         conn.commit()
-        return jsonify({"code": 200, "msg": "更新成功"})
+        return jsonify({"code": 200, "msg": _refresh_recommender_message("更新成功")})
     except Exception as exc:
         conn.rollback()
         return jsonify({"code": 500, "msg": f"更新失败：{str(exc)}"})
@@ -218,7 +255,7 @@ def admin_toggle_movie_status():
     try:
         cursor.execute("UPDATE movie SET status = %s WHERE movie_id = %s", (status, movie_id))
         conn.commit()
-        return jsonify({"code": 200, "msg": "操作成功"})
+        return jsonify({"code": 200, "msg": _refresh_recommender_message("操作成功")})
     except Exception as exc:
         conn.rollback()
         return jsonify({"code": 500, "msg": f"操作失败：{str(exc)}"})
@@ -327,7 +364,9 @@ def admin_get_comments():
     try:
         where_clauses = []
         params = []
-        if comment_filter == "approved":
+        if comment_filter == "pending":
+            where_clauses.append("c.status = 2")
+        elif comment_filter == "approved":
             where_clauses.append("c.status = 1")
         elif comment_filter == "hidden":
             where_clauses.append("c.status = 0")
@@ -398,7 +437,8 @@ def admin_toggle_comment_status():
     try:
         cursor.execute("UPDATE movie_comment SET status = %s WHERE id = %s", (status, comment_id))
         conn.commit()
-        return jsonify({"code": 200, "msg": "操作成功"})
+        status_msg = {0: "已隐藏", 1: "已通过并显示", 2: "已设为待审核"}.get(status, "操作成功")
+        return jsonify({"code": 200, "msg": status_msg})
     except Exception as exc:
         conn.rollback()
         return jsonify({"code": 500, "msg": f"操作失败：{str(exc)}"})
