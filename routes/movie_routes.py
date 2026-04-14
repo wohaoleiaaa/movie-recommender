@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request
 import pymysql
 
 from db import get_db_connection
+from utils.auth import admin_required, get_current_user
 
 
 movie_bp = Blueprint("movie", __name__)
@@ -71,7 +72,8 @@ def get_movie_list():
 @movie_bp.route("/detail/<int:movie_id>", methods=["GET"])
 def get_movie_detail(movie_id):
     """返回电影完整详情以及当前用户的交互状态。"""
-    user_id = request.args.get("user_id")
+    current_user = get_current_user()
+    user_id = current_user["user_id"] if current_user else None
 
     conn = get_db_connection()
     cursor = conn.cursor(pymysql.cursors.DictCursor)
@@ -136,6 +138,7 @@ def get_genres():
 
 
 @movie_bp.route("/update", methods=["POST"])
+@admin_required
 def update_movie():
     """保留原有电影更新接口，兼容当前前端调用。"""
     data = request.get_json() or {}

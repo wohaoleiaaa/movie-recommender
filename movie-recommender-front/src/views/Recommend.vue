@@ -212,7 +212,6 @@ const getRecommendations = async () => {
   try {
     let res
     const params = {
-      user_id: userInfo.value.user_id,
       top_n: 24  // 获取24个候选，前端随机选12个
     }
 
@@ -264,9 +263,11 @@ const refreshRecommend = () => {
 
 // 退出登录
 const handleLogout = () => {
-  localStorage.removeItem('userInfo')
-  ElMessage.success('退出成功')
-  router.push('/login')
+  request.post('/user/logout').finally(() => {
+    localStorage.removeItem('userInfo')
+    ElMessage.success('退出成功')
+    router.push('/login')
+  })
 }
 
 // ========================= 初始化 =========================

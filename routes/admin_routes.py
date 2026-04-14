@@ -4,7 +4,7 @@ from flask import Blueprint, jsonify, request
 import pymysql
 
 from db import get_db_connection
-from utils.auth import admin_required
+from utils.auth import admin_required, get_current_user
 
 
 admin_bp = Blueprint("admin", __name__)
@@ -289,7 +289,7 @@ def admin_get_users():
 def admin_toggle_user_status():
     """启用或禁用用户账号。"""
     data = request.get_json() or {}
-    admin_user_id = request.args.get("user_id") or data.get("user_id")
+    admin_user_id = get_current_user()["user_id"]
     target_user_id = data.get("target_user_id")
     status = data.get("status")
 

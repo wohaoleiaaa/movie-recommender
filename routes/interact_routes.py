@@ -7,20 +7,22 @@ import pymysql
 
 from db import get_db_connection
 from recommenders import engine
+from utils.auth import get_current_user, login_required
 
 
 interact_bp = Blueprint("interact", __name__)
 
 
 @interact_bp.route("/rate", methods=["POST"])
+@login_required
 def user_rate_movie():
     """写入评分，并刷新缓存中的推荐矩阵。"""
     data = request.get_json() or {}
-    user_id = data.get("user_id")
+    user_id = get_current_user()["user_id"]
     movie_id = data.get("movie_id")
     rating = data.get("rating")
 
-    if not all([user_id, movie_id, rating]):
+    if movie_id is None or rating is None:
         return jsonify({"code": 400, "msg": "参数不能为空"})
 
     try:
@@ -98,13 +100,14 @@ def user_rate_movie():
 
 
 @interact_bp.route("/favorite/toggle", methods=["POST"])
+@login_required
 def toggle_favorite():
     """切换当前用户对某部电影的收藏状态。"""
     data = request.get_json() or {}
-    user_id = data.get("user_id")
+    user_id = get_current_user()["user_id"]
     movie_id = data.get("movie_id")
 
-    if not all([user_id, movie_id]):
+    if movie_id is None:
         return jsonify({"code": 400, "msg": "参数不能为空"})
 
     conn = get_db_connection()
@@ -147,14 +150,12 @@ def toggle_favorite():
 
 
 @interact_bp.route("/favorites", methods=["GET"])
+@login_required
 def get_favorites():
     """返回分页后的收藏列表。"""
-    user_id = request.args.get("user_id")
+    user_id = get_current_user()["user_id"]
     page = int(request.args.get("page", 1))
     page_size = int(request.args.get("page_size", 20))
-
-    if not user_id:
-        return jsonify({"code": 400, "msg": "用户ID不能为空"})
 
     offset = (page - 1) * page_size
     conn = get_db_connection()
@@ -201,14 +202,15 @@ def get_favorites():
 
 
 @interact_bp.route("/comment", methods=["POST"])
+@login_required
 def add_comment():
     """为电影新增一条用户评论。"""
     data = request.get_json() or {}
-    user_id = data.get("user_id")
+    user_id = get_current_user()["user_id"]
     movie_id = data.get("movie_id")
     content = data.get("content")
 
-    if not all([user_id, movie_id, content]):
+    if not all([movie_id, content]):
         return jsonify({"code": 400, "msg": "参数不能为空"})
 
     conn = get_db_connection()
@@ -281,13 +283,14 @@ def get_comments(movie_id):
 
 
 @interact_bp.route("/history", methods=["POST"])
+@login_required
 def add_history():
     """用户打开电影时写入一条浏览历史。"""
     data = request.get_json() or {}
-    user_id = data.get("user_id")
+    user_id = get_current_user()["user_id"]
     movie_id = data.get("movie_id")
 
-    if not all([user_id, movie_id]):
+    if movie_id is None:
         return jsonify({"code": 400, "msg": "参数不能为空"})
 
     conn = get_db_connection()
@@ -308,14 +311,12 @@ def add_history():
 
 
 @interact_bp.route("/history", methods=["GET"])
+@login_required
 def get_history():
     """返回分页后的浏览历史。"""
-    user_id = request.args.get("user_id")
+    user_id = get_current_user()["user_id"]
     page = int(request.args.get("page", 1))
     page_size = int(request.args.get("page_size", 20))
-
-    if not user_id:
-        return jsonify({"code": 400, "msg": "用户ID不能为空"})
 
     offset = (page - 1) * page_size
     conn = get_db_connection()
@@ -366,14 +367,12 @@ def get_history():
 
 
 @interact_bp.route("/ratings", methods=["GET"])
+@login_required
 def get_user_ratings():
     """返回用户中心展示的评分历史。"""
-    user_id = request.args.get("user_id")
+    user_id = get_current_user()["user_id"]
     page = int(request.args.get("page", 1))
     page_size = int(request.args.get("page_size", 20))
-
-    if not user_id:
-        return jsonify({"code": 400, "msg": "用户ID不能为空"})
 
     offset = (page - 1) * page_size
     conn = get_db_connection()

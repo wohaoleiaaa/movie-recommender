@@ -303,9 +303,11 @@ const handleClearSearch = () => {
 
 // 退出登录
 const handleLogout = () => {
-  localStorage.removeItem('userInfo')
-  ElMessage.success('退出成功')
-  router.push('/login')
+  request.post('/user/logout').finally(() => {
+    localStorage.removeItem('userInfo')
+    ElMessage.success('退出成功')
+    router.push('/login')
+  })
 }
 
 // ========================= 初始化 =========================

@@ -264,9 +264,11 @@ const goBack = () => {
 }
 
 const handleLogout = () => {
-  localStorage.removeItem('userInfo')
-  ElMessage.success('已退出登录')
-  router.push('/login')
+  request.post('/user/logout').finally(() => {
+    localStorage.removeItem('userInfo')
+    ElMessage.success('已退出登录')
+    router.push('/login')
+  })
 }
 
 const goToMovie = (movieId) => {
@@ -292,14 +294,11 @@ const getMovieDetail = async () => {
 
   loading.value = true
   try {
-    const res = await request.get(`/movie/detail/${movieId}`, {
-      params: { user_id: userInfo.value.user_id }
-    })
+    const res = await request.get(`/movie/detail/${movieId}`)
     if (res.code === 200) {
       movie.value = res.data
       // 记录浏览历史
       request.post('/interact/history', {
-        user_id: userInfo.value.user_id,
         movie_id: movieId
       })
     } else {
@@ -351,7 +350,6 @@ const getComments = async () => {
 const toggleFavorite = async () => {
   try {
     const res = await request.post('/interact/favorite/toggle', {
-      user_id: userInfo.value.user_id,
       movie_id: movie.value.movie_id
     })
     if (res.code === 200) {
@@ -395,7 +393,6 @@ const submitRating = async () => {
   
   try {
     const res = await request.post('/interact/rate', {
-      user_id: userInfo.value.user_id,
       movie_id: movie.value.movie_id,
       rating: userRating.value
     })
@@ -423,7 +420,6 @@ const submitComment = async () => {
   }
   try {
     const res = await request.post('/interact/comment', {
-      user_id: userInfo.value.user_id,
       movie_id: movie.value.movie_id,
       content: commentContent.value
     })

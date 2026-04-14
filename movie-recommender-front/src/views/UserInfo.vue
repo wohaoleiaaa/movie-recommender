@@ -274,9 +274,7 @@ const formatTime = (time) => {
 // 获取统计数据
 const getStats = async () => {
   try {
-    const res = await request.get('/user/stats', {
-      params: { user_id: userInfo.value.user_id }
-    })
+    const res = await request.get('/user/stats')
     if (res.code === 200) {
       stats.value = res.data
     }
@@ -290,7 +288,6 @@ const getRatings = async () => {
   try {
     const res = await request.get('/interact/ratings', {
       params: {
-        user_id: userInfo.value.user_id,
         page: ratingPage.value,
         page_size: 10
       }
@@ -309,7 +306,6 @@ const getFavorites = async () => {
   try {
     const res = await request.get('/interact/favorites', {
       params: {
-        user_id: userInfo.value.user_id,
         page: favoritePage.value,
         page_size: 8
       }
@@ -332,7 +328,6 @@ const getHistories = async () => {
   try {
     const res = await request.get('/interact/history', {
       params: {
-        user_id: userInfo.value.user_id,
         page: historyPage.value,
         page_size: 10
       }
@@ -363,7 +358,6 @@ const showEditDialog = () => {
 const submitEdit = async () => {
   try {
     const res = await request.post('/user/update-nickname', {
-      user_id: userInfo.value.user_id,
       nickname: editForm.value.nickname
     })
     if (res.code === 200) {
@@ -383,9 +377,11 @@ const submitEdit = async () => {
 
 // 退出登录
 const handleLogout = () => {
-  localStorage.removeItem('userInfo')
-  ElMessage.success('退出成功')
-  router.push('/login')
+  request.post('/user/logout').finally(() => {
+    localStorage.removeItem('userInfo')
+    ElMessage.success('退出成功')
+    router.push('/login')
+  })
 }
 
 // ========================= 初始化 =========================

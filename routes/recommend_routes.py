@@ -6,19 +6,18 @@ import pymysql
 
 from db import get_db_connection
 from recommenders import engine
+from utils.auth import get_current_user, login_required
 
 
 recommend_bp = Blueprint("recommend", __name__)
 
 
 @recommend_bp.route("/hybrid", methods=["GET"])
+@login_required
 def get_hybrid_recommend():
     """融合三种推荐结果，并返回对应电影详情。"""
-    user_id = request.args.get("user_id", type=int)
+    user_id = get_current_user()["user_id"]
     top_n = request.args.get("top_n", 10, type=int)
-
-    if not user_id:
-        return jsonify({"code": 400, "msg": "用户ID不能为空"})
 
     try:
         user_rating_count = len(engine.ratings[engine.ratings["user_id"] == user_id])
@@ -167,13 +166,11 @@ def get_similar_movies(movie_id):
 
 
 @recommend_bp.route("/content", methods=["GET"])
+@login_required
 def get_content_recommend():
     """根据用户高评分电影返回内容相似的推荐结果。"""
-    user_id = request.args.get("user_id", type=int)
+    user_id = get_current_user()["user_id"]
     top_n = request.args.get("top_n", 10, type=int)
-
-    if not user_id:
-        return jsonify({"code": 400, "msg": "用户ID不能为空"})
 
     try:
         user_likes = engine.ratings[
@@ -229,13 +226,11 @@ def get_content_recommend():
 
 
 @recommend_bp.route("/collaborative", methods=["GET"])
+@login_required
 def get_collaborative_recommend():
     """基于物品的协同过滤推荐。"""
-    user_id = request.args.get("user_id", type=int)
+    user_id = get_current_user()["user_id"]
     top_n = request.args.get("top_n", 10, type=int)
-
-    if not user_id:
-        return jsonify({"code": 400, "msg": "用户ID不能为空"})
 
     try:
         if user_id not in engine.user_movie_matrix.index or len(engine.item_sim_matrix) == 0:
@@ -294,13 +289,11 @@ def get_collaborative_recommend():
 
 
 @recommend_bp.route("/svd", methods=["GET"])
+@login_required
 def get_svd_recommend():
     """基于矩阵分解的推荐结果。"""
-    user_id = request.args.get("user_id", type=int)
+    user_id = get_current_user()["user_id"]
     top_n = request.args.get("top_n", 10, type=int)
-
-    if not user_id:
-        return jsonify({"code": 400, "msg": "用户ID不能为空"})
 
     try:
         if len(engine.svd_pred_df) == 0 or user_id not in engine.svd_pred_df.index:

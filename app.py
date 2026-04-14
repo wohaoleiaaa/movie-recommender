@@ -10,7 +10,7 @@
 from flask import Flask
 from flask_cors import CORS
 
-from config import FLASK_RUN_CONFIG
+from config import FLASK_RUN_CONFIG, SESSION_CONFIG
 from recommenders.engine import initialize_recommender
 from routes import REGISTERED_BLUEPRINTS
 
@@ -18,6 +18,7 @@ from routes import REGISTERED_BLUEPRINTS
 def create_app():
     """创建并配置应用实例。"""
     app = Flask(__name__)
+    app.config.update(SESSION_CONFIG)
     CORS(app, supports_credentials=True)
 
     # 按业务模块注册路由，让入口文件保持简洁。

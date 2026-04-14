@@ -28,6 +28,14 @@ DB_CONFIG = {
     "charset": "utf8mb4",
 }
 
+APP_SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")
+
+SESSION_CONFIG = {
+    "SECRET_KEY": APP_SECRET_KEY,
+    "SESSION_COOKIE_HTTPONLY": True,
+    "SESSION_COOKIE_SAMESITE": "Lax",
+}
+
 
 FLASK_RUN_CONFIG = {
     "host": os.getenv("FLASK_HOST", "0.0.0.0"),

@@ -457,9 +457,7 @@ const handleMenuSelect = (index) => {
 const getDashboardStats = async () => {
   loading.value = true
   try {
-    const res = await request.get('/admin/stats', {
-      params: { user_id: userInfo.value.user_id }
-    })
+    const res = await request.get('/admin/stats')
     if (res.code === 200) {
       stats.value = res.data.stats
       hotMovies.value = res.data.hot_movies
@@ -480,7 +478,6 @@ const getMovies = async () => {
   try {
     const res = await request.get('/admin/movies', {
       params: {
-        user_id: userInfo.value.user_id,
         page: moviePage.value,
         page_size: moviePageSize.value,
         keyword: movieSearchKeyword.value
@@ -532,7 +529,7 @@ const submitMovieForm = async () => {
 
   try {
     let res
-    const formData = { ...movieForm.value, user_id: userInfo.value.user_id }
+    const formData = { ...movieForm.value }
     
     if (isEditMovie.value) {
       res = await request.post('/admin/movie/update', formData)
@@ -558,7 +555,6 @@ const toggleMovieStatus = async (row) => {
   try {
     const newStatus = row.status === 1 ? 0 : 1
     const res = await request.post('/admin/movie/toggle-status', {
-      user_id: userInfo.value.user_id,
       movie_id: row.movie_id,
       status: newStatus
     })
@@ -581,7 +577,6 @@ const getUsers = async () => {
   try {
     const res = await request.get('/admin/users', {
       params: {
-        user_id: userInfo.value.user_id,
         page: userPage.value,
         page_size: userPageSize.value,
         keyword: userSearchKeyword.value
@@ -614,7 +609,6 @@ const toggleUserStatus = async (row) => {
     })
 
     const res = await request.post('/admin/user/toggle-status', {
-      user_id: userInfo.value.user_id,  // 管理员ID（用于权限验证）
       target_user_id: row.user_id,       // 目标用户ID（要操作的用户）
       status: newStatus
     })
@@ -638,7 +632,6 @@ const getComments = async () => {
   tableLoading.value = true
   try {
     const params = {
-      user_id: userInfo.value.user_id,
       page: commentPage.value,
       page_size: commentPageSize.value
     }
@@ -667,7 +660,6 @@ const toggleCommentStatus = async (row) => {
   try {
     const newStatus = row.status === 1 ? 0 : 1
     const res = await request.post('/admin/comment/toggle-status', {
-      user_id: userInfo.value.user_id,
       comment_id: row.id,
       status: newStatus
     })
@@ -693,9 +685,7 @@ const deleteComment = async (row) => {
       type: 'warning'
     })
 
-    const res = await request.delete(`/admin/comment/${row.id}`, {
-      params: { user_id: userInfo.value.user_id }
-    })
+    const res = await request.delete(`/admin/comment/${row.id}`)
     if (res.code === 200) {
       ElMessage.success('删除成功')
       getComments()
@@ -712,9 +702,11 @@ const deleteComment = async (row) => {
 
 // 退出登录
 const handleLogout = () => {
-  localStorage.removeItem('userInfo')
-  ElMessage.success('退出成功')
-  router.push('/login')
+  request.post('/user/logout').finally(() => {
+    localStorage.removeItem('userInfo')
+    ElMessage.success('退出成功')
+    router.push('/login')
+  })
 }
 
 // ========================= 初始化 =========================

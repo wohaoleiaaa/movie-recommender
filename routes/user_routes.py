@@ -1,13 +1,32 @@
 """用户模块相关接口。"""
 
-from flask import Blueprint, jsonify, request
+from datetime import datetime
+
+from flask import Blueprint, jsonify, request, session
 import pymysql
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from db import get_db_connection
+from utils.auth import get_current_user, login_required
 
 
 user_bp = Blueprint("user", __name__)
+
+
+def _serialize_user(user):
+    """统一整理返回给前端的用户信息。"""
+    serialized = {
+        "user_id": user["user_id"],
+        "username": user["username"],
+        "nickname": user.get("nickname"),
+        "email": user.get("email"),
+        "avatar": user.get("avatar"),
+        "role": user["role"],
+        "create_time": user.get("create_time"),
+    }
+    if isinstance(serialized["create_time"], datetime):
+        serialized["create_time"] = serialized["create_time"].strftime("%Y-%m-%d %H:%M:%S")
+    return serialized
 
 
 @user_bp.route("/register", methods=["POST"])
@@ -54,7 +73,7 @@ def user_register():
 
 @user_bp.route("/login", methods=["POST"])
 def user_login():
-    """登录并返回前端使用的用户信息。"""
+    """登录并建立服务端会话。"""
     data = request.get_json() or {}
     username = data.get("username")
     password = data.get("password")
@@ -67,7 +86,7 @@ def user_login():
     try:
         cursor.execute(
             """
-            SELECT user_id, username, nickname, role, password, status, create_time
+            SELECT user_id, username, nickname, email, avatar, role, password, status, create_time
             FROM user
             WHERE username = %s
             """,
@@ -84,12 +103,10 @@ def user_login():
         if not check_password_hash(user["password"], password):
             return jsonify({"code": 400, "msg": "用户名或密码错误"})
 
-        del user["password"]
-        del user["status"]
-        if user.get("create_time"):
-            user["create_time"] = user["create_time"].strftime("%Y-%m-%d %H:%M:%S")
+        session.clear()
+        session["user_id"] = user["user_id"]
 
-        return jsonify({"code": 200, "msg": "登录成功", "data": user})
+        return jsonify({"code": 200, "msg": "登录成功", "data": _serialize_user(user)})
     except Exception as exc:
         return jsonify({"code": 500, "msg": f"登录失败：{str(exc)}"})
     finally:
@@ -97,14 +114,29 @@ def user_login():
         conn.close()
 
 
+@user_bp.route("/logout", methods=["POST"])
+def user_logout():
+    """清理当前会话，注销登录。"""
+    session.clear()
+    return jsonify({"code": 200, "msg": "退出成功"})
+
+
+@user_bp.route("/me", methods=["GET"])
+@login_required
+def get_current_user_profile():
+    """返回当前登录用户的最新信息。"""
+    return jsonify({"code": 200, "msg": "获取成功", "data": _serialize_user(get_current_user())})
+
+
 @user_bp.route("/update-nickname", methods=["POST"])
+@login_required
 def update_nickname():
     """修改前端界面显示的昵称。"""
     data = request.get_json() or {}
-    user_id = data.get("user_id")
     new_nickname = data.get("nickname")
+    current_user = get_current_user()
 
-    if not user_id or not new_nickname:
+    if not new_nickname:
         return jsonify({"code": 400, "msg": "参数不能为空"})
 
     conn = get_db_connection()
@@ -112,7 +144,7 @@ def update_nickname():
     try:
         cursor.execute(
             "UPDATE user SET nickname = %s WHERE user_id = %s",
-            (new_nickname, user_id),
+            (new_nickname, current_user["user_id"]),
         )
         conn.commit()
         return jsonify({"code": 200, "msg": "修改成功", "data": {"nickname": new_nickname}})
@@ -125,27 +157,28 @@ def update_nickname():
 
 
 @user_bp.route("/change-password", methods=["POST"])
+@login_required
 def change_password():
     """校验旧密码后修改用户密码。"""
     data = request.get_json() or {}
-    user_id = data.get("user_id")
     old_password = data.get("old_password")
     new_password = data.get("new_password")
+    current_user = get_current_user()
 
-    if not all([user_id, old_password, new_password]):
+    if not all([old_password, new_password]):
         return jsonify({"code": 400, "msg": "参数不能为空"})
 
     conn = get_db_connection()
     cursor = conn.cursor(pymysql.cursors.DictCursor)
     try:
-        cursor.execute("SELECT password FROM user WHERE user_id = %s", (user_id,))
+        cursor.execute("SELECT password FROM user WHERE user_id = %s", (current_user["user_id"],))
         user = cursor.fetchone()
         if not user or not check_password_hash(user["password"], old_password):
             return jsonify({"code": 400, "msg": "原密码错误"})
 
         cursor.execute(
             "UPDATE user SET password = %s WHERE user_id = %s",
-            (generate_password_hash(new_password), user_id),
+            (generate_password_hash(new_password), current_user["user_id"]),
         )
         conn.commit()
         return jsonify({"code": 200, "msg": "密码修改成功"})
@@ -158,11 +191,10 @@ def change_password():
 
 
 @user_bp.route("/stats", methods=["GET"])
+@login_required
 def get_user_stats():
     """返回用户中心页面所需的统计数据。"""
-    user_id = request.args.get("user_id")
-    if not user_id:
-        return jsonify({"code": 400, "msg": "用户ID不能为空"})
+    user_id = get_current_user()["user_id"]
 
     conn = get_db_connection()
     cursor = conn.cursor(pymysql.cursors.DictCursor)
