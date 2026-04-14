@@ -125,11 +125,12 @@ CREATE TABLE movie_tag (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='电影标签表';
 
 -- =============================================
--- 插入管理员账户
+-- 插入初始化账号
+-- 默认初始密码为 ChangeMe123!，登录后请立即修改
 -- =============================================
 INSERT INTO user (username, password, nickname, role) VALUES 
-('admin', '123456', '管理员', 1),
-('test', '123456', '测试用户', 0);
+('admin', 'scrypt:32768:8:1$Wbmb2zOKnKsBJO9E$b9c5b34df8fc06c5dfcf9426c0c62a30498fe19a3e15bba8f71904da688cebf7654134a63aceaf7dbc8b0a2d4f74c69cf5b02eac68f5cc597628aace52c8c4ac', '管理员', 1),
+('test', 'scrypt:32768:8:1$eV61YcgaJAAycvbn$3460c380133a4d20c7b64ab4c625cc081f95772c03b4cad23e2e376b9ffbd6b60bff758f97222a836ba054112271486aef47bfd32ec99c3ee46f91984d18cd5f', '测试用户', 0);
 
 -- =============================================
 -- 创建视图：电影详情视图（包含评分统计）

@@ -29,6 +29,29 @@ def _serialize_user(user):
     return serialized
 
 
+def _verify_and_upgrade_password(cursor, conn, user, password):
+    """兼容旧的明文初始化账号，并在成功登录后升级为哈希。"""
+    stored_password = user["password"]
+
+    try:
+        if check_password_hash(stored_password, password):
+            return True
+    except ValueError:
+        pass
+
+    if stored_password != password:
+        return False
+
+    hashed_password = generate_password_hash(password)
+    cursor.execute(
+        "UPDATE user SET password = %s WHERE user_id = %s",
+        (hashed_password, user["user_id"]),
+    )
+    conn.commit()
+    user["password"] = hashed_password
+    return True
+
+
 @user_bp.route("/register", methods=["POST"])
 def user_register():
     """注册新用户。"""
@@ -100,7 +123,7 @@ def user_login():
         if user["status"] == 0:
             return jsonify({"code": 403, "msg": "您的账号已被禁用，请联系管理员"})
 
-        if not check_password_hash(user["password"], password):
+        if not _verify_and_upgrade_password(cursor, conn, user, password):
             return jsonify({"code": 400, "msg": "用户名或密码错误"})
 
         session.clear()
