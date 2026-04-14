@@ -110,7 +110,7 @@
                       <div class="movie-genres">{{ formatGenres(item.genres) }}</div>
                       <div class="rating-info">
                         <span>我的评分：</span>
-                        <el-rate :model-value="item.rating" disabled />
+                        <el-rate :model-value="item.rating" :max="10" allow-half disabled />
                         <span class="rating-value">{{ item.rating }}</span>
                       </div>
                       <div class="rating-time">评分时间：{{ formatTime(item.rating_time) }}</div>

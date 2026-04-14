@@ -136,7 +136,7 @@
                 <el-table-column prop="title" label="电影名称" />
                 <el-table-column prop="avg_rating" label="评分" width="100">
                   <template #default="{ row }">
-                    <el-rate :model-value="row.avg_rating" disabled show-score />
+                    <el-rate :model-value="row.avg_rating" :max="10" allow-half disabled show-score />
                   </template>
                 </el-table-column>
                 <el-table-column prop="rating_count" label="评分人数" width="120" />

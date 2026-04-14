@@ -113,7 +113,8 @@
             <el-col :span="4" v-for="item in similarMovies" :key="item.movie_id">
               <div class="similar-movie" @click="goToMovie(item.movie_id)">
                 <div class="poster">
-                  <div class="no-poster small"><el-icon size="30"><Film /></el-icon></div>
+                  <img v-if="item.poster_url" :src="item.poster_url" :alt="item.title" />
+                  <div v-else class="no-poster small"><el-icon size="30"><Film /></el-icon></div>
                   <div class="rating">
                     <el-icon><Star /></el-icon>{{ item.avg_rating || '暂无' }}
                   </div>
@@ -603,6 +604,12 @@ onMounted(() => {
   border-radius: 6px;
   overflow: hidden;
   margin-bottom: 8px;
+}
+.similar-movie .poster img {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  display: block;
 }
 .similar-movie .rating {
   position: absolute;
