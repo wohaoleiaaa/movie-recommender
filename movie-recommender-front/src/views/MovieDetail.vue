@@ -1,211 +1,200 @@
 <template>
   <div class="movie-detail-page">
-    <el-container>
-      <!-- 顶部导航 -->
-      <el-header class="header">
-        <div class="header-left">
-          <el-button @click="goBack" type="text" style="color: #fff">
-            <el-icon><ArrowLeft /></el-icon> 返回
-          </el-button>
-          <h2>电影详情</h2>
-        </div>
-        <div class="header-right">
-          <div class="nav-buttons">
-            <el-button 
-              @click="router.push('/home')"
-              plain
-            >
-              首页
-            </el-button>
-            <el-button 
-              @click="router.push('/recommend')"
-              plain
-            >
-              推荐
-            </el-button>
-            <el-button 
-              @click="router.push('/user-info')"
-              plain
-            >
-              我的
-            </el-button>
-            <el-button 
-              v-if="userInfo.role === 1"
-              @click="router.push('/admin')"
-              plain
-            >
-              管理后台
+    <PageContainer>
+      <AppHeader
+        :user="userInfo"
+        active-path=""
+        title="Movie Recommender"
+        subtitle="电影详情"
+        @logout="handleLogout"
+      />
+
+      <div class="detail-stack" v-loading="loading">
+        <section class="surface-panel detail-hero">
+          <div class="detail-hero__back">
+            <el-button plain @click="goBack">
+              <el-icon><ArrowLeft /></el-icon>
+              返回内容流
             </el-button>
           </div>
-          <span class="user-name">{{ userInfo.nickname || userInfo.username }}</span>
-          <el-button @click="handleLogout" type="danger" size="small">退出</el-button>
-        </div>
-      </el-header>
 
-      <el-main class="main" v-loading="loading">
-        <!-- 电影基本信息 -->
-        <el-card class="info-card">
-          <el-row :gutter="30">
-            <el-col :span="6">
-              <div class="movie-poster">
-                <img v-if="movie.poster_url" :src="movie.poster_url" :alt="movie.title" />
-                <div v-else class="no-poster">
-                  <el-icon size="100"><Film /></el-icon>
-                </div>
+          <div class="detail-hero__content">
+            <div class="detail-poster">
+              <img v-if="movie.poster_url" :src="movie.poster_url" :alt="movie.title" />
+              <div v-else class="detail-poster__placeholder">
+                <el-icon size="96"><Film /></el-icon>
               </div>
-            </el-col>
-            <el-col :span="18">
-              <div class="movie-info">
-                <h1 class="movie-title">{{ movie.title }}</h1>
-                
-                <div class="movie-meta">
-                  <div class="rating-section">
-                    <div class="avg-rating">
-                      <span class="rating-value">{{ movie.avg_rating || '暂无' }}</span>
-                      <el-rate :model-value="movie.avg_rating" :max="10" disabled />
-                      <span class="rating-count">{{ movie.rating_count || 0 }} 人评分</span>
-                    </div>
-                    <div class="user-rating" v-if="movie.user_rating">
-                      <span>我的评分：</span>
-                      <el-rate :model-value="movie.user_rating" :max="10" disabled />
-                    </div>
-                  </div>
-                </div>
-
-                <el-descriptions :column="2" border class="movie-desc">
-                  <el-descriptions-item label="类型">{{ formatGenres(movie.genres) }}</el-descriptions-item>
-                  <el-descriptions-item label="上映年份">{{ movie.release_date || '未知' }}</el-descriptions-item>
-                  <el-descriptions-item label="导演">{{ movie.director || '未知' }}</el-descriptions-item>
-                  <el-descriptions-item label="浏览次数">{{ movie.view_count || 0 }}</el-descriptions-item>
-                  <el-descriptions-item label="主演" :span="2">{{ formatActors(movie.actors) }}</el-descriptions-item>
-                </el-descriptions>
-
-                <div class="action-buttons">
-                  <el-button
-                    :type="movie.is_favorite ? 'warning' : 'default'"
-                    size="large"
-                    @click="toggleFavorite"
-                  >
-                    <el-icon><Star /></el-icon>
-                    {{ movie.is_favorite ? '已收藏' : '收藏' }}
-                    ({{ movie.favorite_count || 0 }})
-                  </el-button>
-                  <el-button type="primary" size="large" @click="showRatingDialog">
-                    <el-icon><Edit /></el-icon>
-                    {{ movie.user_rating ? '修改评分' : '我要评分' }}
-                  </el-button>
-                </div>
-              </div>
-            </el-col>
-          </el-row>
-        </el-card>
-
-        <!-- 剧情简介 -->
-        <el-card class="section-card">
-          <template #header><span class="section-title">剧情简介</span></template>
-          <p class="description">{{ movie.description || '暂无剧情简介' }}</p>
-        </el-card>
-
-        <!-- 相似电影推荐 -->
-        <el-card class="section-card">
-          <template #header><span class="section-title">相似电影推荐</span></template>
-          <el-row :gutter="20">
-            <el-col :span="4" v-for="item in similarMovies" :key="item.movie_id">
-              <div class="similar-movie" @click="goToMovie(item.movie_id)">
-                <div class="poster">
-                  <img v-if="item.poster_url" :src="item.poster_url" :alt="item.title" />
-                  <div v-else class="no-poster small"><el-icon size="30"><Film /></el-icon></div>
-                  <div class="rating">
-                    <el-icon><Star /></el-icon>{{ item.avg_rating || '暂无' }}
-                  </div>
-                </div>
-                <div class="title">{{ item.title }}</div>
-              </div>
-            </el-col>
-          </el-row>
-        </el-card>
-
-        <!-- 评论区 -->
-        <el-card class="section-card">
-          <template #header>
-            <div class="section-header">
-              <span class="section-title">用户评论 ({{ commentTotal }})</span>
             </div>
-          </template>
-          
-          <!-- 发表评论 -->
-          <div class="comment-input">
+
+            <div class="detail-copy">
+              <span class="detail-copy__eyebrow">Movie Profile</span>
+              <h1>{{ movie.title }}</h1>
+              <p class="detail-copy__genres">{{ formatGenres(movie.genres) }}</p>
+
+              <div class="detail-stats">
+                <div class="detail-stat">
+                  <span>综合评分</span>
+                  <strong>{{ movie.avg_rating || '暂无' }}</strong>
+                  <small>{{ movie.rating_count || 0 }} 人评分</small>
+                </div>
+                <div class="detail-stat">
+                  <span>我的评分</span>
+                  <strong>{{ movie.user_rating || '未评分' }}</strong>
+                  <small>10 分制</small>
+                </div>
+                <div class="detail-stat">
+                  <span>浏览次数</span>
+                  <strong class="mono-data">{{ movie.view_count || 0 }}</strong>
+                  <small>详情访问热度</small>
+                </div>
+              </div>
+
+              <div class="detail-rates">
+                <div class="detail-rates__item">
+                  <span>平台评分</span>
+                  <el-rate :model-value="Number(movie.avg_rating || 0)" :max="10" allow-half disabled />
+                </div>
+                <div v-if="movie.user_rating" class="detail-rates__item">
+                  <span>我的评分</span>
+                  <el-rate :model-value="Number(movie.user_rating)" :max="10" allow-half disabled />
+                </div>
+              </div>
+
+              <dl class="detail-meta">
+                <div>
+                  <dt>上映年份</dt>
+                  <dd>{{ movie.release_date || '未知' }}</dd>
+                </div>
+                <div>
+                  <dt>导演</dt>
+                  <dd>{{ movie.director || '未知' }}</dd>
+                </div>
+                <div>
+                  <dt>主演</dt>
+                  <dd>{{ formatActors(movie.actors) }}</dd>
+                </div>
+              </dl>
+
+              <div class="detail-actions">
+                <el-button
+                  :type="movie.is_favorite ? 'warning' : 'default'"
+                  size="large"
+                  @click="toggleFavorite"
+                >
+                  <el-icon><Star /></el-icon>
+                  {{ movie.is_favorite ? '已收藏' : '收藏电影' }}
+                  ({{ movie.favorite_count || 0 }})
+                </el-button>
+                <el-button type="primary" size="large" @click="showRatingDialog">
+                  <el-icon><Edit /></el-icon>
+                  {{ movie.user_rating ? '修改评分' : '我要评分' }}
+                </el-button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="surface-panel section-shell">
+          <SectionHeader
+            eyebrow="Synopsis"
+            title="剧情简介"
+            subtitle="详情页继续承担内容展示和交互转化，不只是一张静态信息卡。"
+          />
+          <p class="description">{{ movie.description || '暂无剧情简介。' }}</p>
+        </section>
+
+        <section class="surface-panel section-shell">
+          <SectionHeader
+            eyebrow="Similar Movies"
+            title="相关电影"
+            subtitle="相似电影卡片沿用统一视觉体系，海报缺失时也会有一致的占位展示。"
+          />
+
+          <div v-if="similarMovies.length" class="movie-grid">
+            <MovieCard
+              v-for="item in similarMovies"
+              :key="item.movie_id"
+              :movie="item"
+              badge="相似推荐"
+              reason="基于内容相似度"
+              @select="goToMovie(item.movie_id)"
+            />
+          </div>
+          <div v-else class="empty-note">当前没有可展示的相似电影。</div>
+        </section>
+
+        <section class="surface-panel section-shell">
+          <SectionHeader
+            eyebrow="Comments"
+            :title="`用户评论 (${commentTotal})`"
+            subtitle="新评论会先进入待审核状态，审核通过后才会出现在公开评论区。"
+          />
+
+          <div class="comment-editor">
             <el-input
               v-model="commentContent"
               type="textarea"
               :rows="3"
-              placeholder="写下你对这部电影的看法..."
               maxlength="500"
               show-word-limit
+              placeholder="写下你对这部电影的看法"
             />
-            <el-button type="primary" @click="submitComment" style="margin-top: 10px">
-              发表评论
-            </el-button>
+            <el-button type="primary" @click="submitComment">发表评论</el-button>
           </div>
 
-          <!-- 评论列表 -->
-          <div class="comment-list">
-            <div v-if="comments.length === 0" class="no-comment">
-              暂无评论，快来发表第一条评论吧！
-            </div>
-            <div v-for="comment in comments" :key="comment.id" class="comment-item">
-              <div class="comment-header">
+          <div v-if="comments.length" class="comment-list">
+            <article v-for="comment in comments" :key="comment.id" class="comment-item">
+              <div class="comment-item__head">
                 <div class="comment-user">
                   <el-avatar :size="40">{{ comment.nickname?.charAt(0) || 'U' }}</el-avatar>
-                  <span class="nickname">{{ comment.nickname || '匿名用户' }}</span>
+                  <div>
+                    <strong>{{ comment.nickname || '匿名用户' }}</strong>
+                    <span>{{ comment.create_time }}</span>
+                  </div>
                 </div>
-                <span class="comment-time">{{ comment.create_time }}</span>
               </div>
-              <div class="comment-content">{{ comment.content }}</div>
-            </div>
+              <p>{{ comment.content }}</p>
+            </article>
           </div>
+          <div v-else class="empty-note">还没有公开评论，欢迎成为第一位留言的人。</div>
 
-          <!-- 评论分页 -->
-          <el-pagination
-            v-if="commentTotal > 10"
-            v-model:current-page="commentPage"
-            :total="commentTotal"
-            :page-size="10"
-            layout="prev, pager, next"
-            @current-change="getComments"
-            style="margin-top: 20px; justify-content: center"
-          />
-        </el-card>
-      </el-main>
-    </el-container>
+          <div v-if="commentTotal > 10" class="pagination-wrap">
+            <el-pagination
+              v-model:current-page="commentPage"
+              :total="commentTotal"
+              :page-size="10"
+              layout="prev, pager, next"
+              @current-change="getComments"
+            />
+          </div>
+        </section>
+      </div>
+    </PageContainer>
 
-    <!-- 评分弹窗 -->
-    <el-dialog v-model="ratingDialogVisible" title="为电影评分" width="500px">
+    <el-dialog v-model="ratingDialogVisible" title="为电影评分" width="520px">
       <div class="rating-dialog">
-        <p class="movie-title">{{ movie.title }}</p>
-        
-        <!-- 手动输入（主要方式） -->
+        <p class="rating-dialog__title">{{ movie.title }}</p>
+
         <div class="rating-input-main">
-          <span class="label">请输入评分：</span>
-          <el-input-number 
-            v-model="userRating" 
-            :min="0.5" 
-            :max="10" 
+          <span class="label">请输入评分</span>
+          <el-input-number
+            v-model="userRating"
+            :min="0.5"
+            :max="10"
             :step="0.5"
             :precision="1"
             controls-position="right"
             style="width: 180px"
             size="large"
           />
-          <span class="unit">/ 10 分</span>
+          <span class="unit">/ 10</span>
         </div>
-        
-        <!-- 快捷评分按钮 -->
+
         <div class="quick-ratings">
-          <span class="label">或快捷选择：</span>
+          <span class="label">快捷选择</span>
           <div class="rating-buttons">
-            <el-button 
-              v-for="score in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]" 
+            <el-button
+              v-for="score in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"
               :key="score"
               :type="userRating === score ? 'primary' : 'default'"
               size="small"
@@ -215,8 +204,7 @@
             </el-button>
           </div>
         </div>
-        
-        <!-- 评分提示 -->
+
         <div class="rating-tips">
           <el-tag size="small" type="info">0.5 - 2.0: 较差</el-tag>
           <el-tag size="small" type="info">2.5 - 4.0: 一般</el-tag>
@@ -233,11 +221,21 @@
   </div>
 </template>
 
+<script>
+export default {
+  name: 'MovieDetailView'
+}
+</script>
+
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Star, Film, Edit, ArrowLeft } from '@element-plus/icons-vue'
+import { ArrowLeft, Edit, Film, Star } from '@element-plus/icons-vue'
+import MovieCard from '../components/movie/MovieCard.vue'
+import SectionHeader from '../components/common/SectionHeader.vue'
+import AppHeader from '../components/layout/AppHeader.vue'
+import PageContainer from '../components/layout/PageContainer.vue'
 import request from '../utils/request'
 
 const router = useRouter()
@@ -247,20 +245,18 @@ const userInfo = ref({})
 const movie = ref({})
 const loading = ref(true)
 const similarMovies = ref([])
-
-// 评论相关
 const comments = ref([])
 const commentPage = ref(1)
 const commentTotal = ref(0)
 const commentContent = ref('')
-
-// 评分弹窗
 const ratingDialogVisible = ref(false)
 const userRating = ref(0)
 
-// ========================= 方法 =========================
 const goBack = () => {
-  // 使用 router.push 替代 router.back，避免历史记录问题
+  if (window.history.length > 1) {
+    router.back()
+    return
+  }
   router.push('/home')
 }
 
@@ -272,23 +268,20 @@ const handleLogout = () => {
   })
 }
 
-const goToMovie = (movieId) => {
+const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
 }
 
-// 格式化类型
-const formatGenres = (genres) => {
-  if (!genres) return '未知'
-  return genres.split('|').join(' / ')
+const formatGenres = genres => {
+  if (!genres) return '暂无类型信息'
+  return genres.split('|').join(' · ')
 }
 
-// 格式化演员
-const formatActors = (actors) => {
+const formatActors = actors => {
   if (!actors) return '未知'
-  return actors.split('|').join('、')
+  return actors.split('|').join(' · ')
 }
 
-// 获取电影详情
 const getMovieDetail = async () => {
   const movieId = route.params.id
   if (!movieId) return
@@ -297,22 +290,21 @@ const getMovieDetail = async () => {
   try {
     const res = await request.get(`/movie/detail/${movieId}`)
     if (res.code === 200) {
-      movie.value = res.data
-      // 记录浏览历史
-      request.post('/interact/history', {
+      movie.value = res.data || {}
+      await request.post('/interact/history', {
         movie_id: movieId
       })
     } else {
-      ElMessage.error(res.msg)
+      ElMessage.error(res.msg || '获取电影详情失败')
     }
   } catch (error) {
+    console.error('获取电影详情失败', error)
     ElMessage.error('获取电影详情失败')
   } finally {
     loading.value = false
   }
 }
 
-// 获取相似电影
 const getSimilarMovies = async () => {
   const movieId = route.params.id
   if (!movieId) return
@@ -322,32 +314,33 @@ const getSimilarMovies = async () => {
       params: { top_n: 6 }
     })
     if (res.code === 200) {
-      similarMovies.value = res.data
+      similarMovies.value = res.data || []
     }
   } catch (error) {
     console.error('获取相似电影失败', error)
   }
 }
 
-// 获取评论列表
 const getComments = async () => {
   const movieId = route.params.id
   if (!movieId) return
 
   try {
     const res = await request.get(`/interact/comments/${movieId}`, {
-      params: { page: commentPage.value, page_size: 10 }
+      params: {
+        page: commentPage.value,
+        page_size: 10
+      }
     })
     if (res.code === 200) {
-      comments.value = res.data.list
-      commentTotal.value = res.data.total
+      comments.value = res.data.list || []
+      commentTotal.value = res.data.total || 0
     }
   } catch (error) {
     console.error('获取评论失败', error)
   }
 }
 
-// 收藏/取消收藏
 const toggleFavorite = async () => {
   try {
     const res = await request.post('/interact/favorite/toggle', {
@@ -355,75 +348,61 @@ const toggleFavorite = async () => {
     })
     if (res.code === 200) {
       movie.value.is_favorite = res.data.is_favorite
-      movie.value.favorite_count += res.data.is_favorite ? 1 : -1
-      ElMessage.success(res.msg)
+      movie.value.favorite_count = Math.max(
+        0,
+        Number(movie.value.favorite_count || 0) + (res.data.is_favorite ? 1 : -1)
+      )
+      ElMessage.success(res.msg || '操作成功')
     }
   } catch (error) {
+    console.error('切换收藏失败', error)
     ElMessage.error('操作失败')
   }
 }
 
-// 显示评分弹窗
 const showRatingDialog = () => {
   userRating.value = movie.value.user_rating || 0
   ratingDialogVisible.value = true
 }
 
-// 提交评分
 const submitRating = async () => {
-  console.log('准备提交评分:', {
-    user_id: userInfo.value.user_id,
-    movie_id: movie.value.movie_id,
-    rating: userRating.value
-  })
-  
   if (userRating.value <= 0) {
     ElMessage.warning('请选择评分')
     return
   }
-  
-  if (!userInfo.value.user_id) {
-    ElMessage.error('用户未登录')
-    return
-  }
-  
-  if (!movie.value.movie_id) {
-    ElMessage.error('电影ID不存在')
-    return
-  }
-  
+
   try {
     const res = await request.post('/interact/rate', {
       movie_id: movie.value.movie_id,
       rating: userRating.value
     })
-    console.log('评分响应:', res)
-    
+
     if (res.code === 200) {
       ElMessage.success('评分成功')
       movie.value.user_rating = userRating.value
       ratingDialogVisible.value = false
-      getMovieDetail() // 刷新详情
+      getMovieDetail()
     } else {
       ElMessage.error(res.msg || '评分失败')
     }
   } catch (error) {
-    console.error('评分请求失败:', error)
-    ElMessage.error('评分失败：' + (error.message || '网络错误'))
+    console.error('提交评分失败', error)
+    ElMessage.error('评分失败')
   }
 }
 
-// 提交评论
 const submitComment = async () => {
   if (!commentContent.value.trim()) {
     ElMessage.warning('请输入评论内容')
     return
   }
+
   try {
     const res = await request.post('/interact/comment', {
       movie_id: movie.value.movie_id,
       content: commentContent.value
     })
+
     if (res.code === 200) {
       ElMessage.success(res.msg || '评论提交成功')
       commentContent.value = ''
@@ -431,29 +410,22 @@ const submitComment = async () => {
       getComments()
     }
   } catch (error) {
-    ElMessage.error('评论失败')
+    console.error('提交评论失败', error)
+    ElMessage.error('评论提交失败')
   }
 }
 
-// 监听路由变化
-let watchStopHandle = null
-watch(() => route.params.id, () => {
-  if (route.params.id) {
+watch(
+  () => route.params.id,
+  movieId => {
+    if (!movieId) return
+    commentPage.value = 1
     getMovieDetail()
     getSimilarMovies()
     getComments()
   }
-}, { immediate: false })
+)
 
-// 组件卸载时清理
-onUnmounted(() => {
-  // 清理可能的异步操作
-  if (watchStopHandle) {
-    watchStopHandle()
-  }
-})
-
-// ========================= 初始化 =========================
 onMounted(() => {
   const user = localStorage.getItem('userInfo')
   if (!user) {
@@ -461,8 +433,8 @@ onMounted(() => {
     router.push('/login')
     return
   }
+
   userInfo.value = JSON.parse(user)
-  
   getMovieDetail()
   getSimilarMovies()
   getComments()
@@ -470,253 +442,262 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.header {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: #fff;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 20px;
-}
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-.header-left h2 { margin: 0; }
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 20px;
+.detail-stack {
+  display: grid;
+  gap: 24px;
+  margin-top: 24px;
 }
 
-.nav-buttons {
-  display: flex;
-  gap: 10px;
+.detail-hero {
+  display: grid;
+  gap: 24px;
+  padding: 30px;
 }
 
-.nav-buttons .el-button {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.5);
-  background: transparent;
+.detail-hero__content {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 28px;
 }
 
-.nav-buttons .el-button:hover {
-  color: #fff;
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.main {
-  padding: 20px;
-  background: #f5f7fa;
-  min-height: calc(100vh - 60px);
-}
-
-.info-card { margin-bottom: 20px; }
-
-.movie-poster {
-  border-radius: 8px;
+.detail-poster {
+  border-radius: 28px;
   overflow: hidden;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  background: linear-gradient(180deg, rgba(20, 107, 115, 0.18), rgba(12, 52, 59, 0.82));
+  box-shadow: var(--shadow-card);
 }
-.movie-poster img {
+
+.detail-poster img,
+.detail-poster__placeholder {
   width: 100%;
+  height: 100%;
+}
+
+.detail-poster img {
   display: block;
+  object-fit: cover;
 }
-.no-poster {
-  height: 350px;
-  background: #f0f0f0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #c0c4cc;
-}
-.no-poster.small { height: 120px; }
 
-.movie-info { padding-left: 20px; }
-.movie-title {
+.detail-poster__placeholder {
+  min-height: 420px;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.detail-copy {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+}
+
+.detail-copy__eyebrow {
+  color: var(--color-secondary);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.detail-copy h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 4vw, 52px);
+  line-height: 0.96;
+}
+
+.detail-copy__genres {
+  margin: 0;
+  color: var(--color-text-soft);
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.detail-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.detail-stat {
+  padding: 18px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.detail-stat span,
+.detail-meta dt {
+  color: var(--color-text-faint);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.detail-stat strong {
+  display: block;
+  margin: 10px 0 6px;
   font-size: 28px;
-  margin: 0 0 20px 0;
 }
 
-.movie-meta { margin-bottom: 20px; }
-.rating-section {
-  display: flex;
-  align-items: center;
-  gap: 30px;
-}
-.avg-rating {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.rating-value {
-  font-size: 36px;
-  font-weight: bold;
-  color: #ff9900;
-}
-.rating-count {
-  color: #909399;
-  font-size: 14px;
-}
-.user-rating {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #606266;
+.detail-stat small {
+  color: var(--color-text-soft);
 }
 
-.movie-desc { margin-bottom: 20px; }
-
-.action-buttons {
+.detail-rates {
   display: flex;
-  gap: 15px;
+  flex-wrap: wrap;
+  gap: 18px;
 }
 
-.section-card { margin-bottom: 20px; }
-.section-title {
-  font-size: 18px;
-  font-weight: 600;
+.detail-rates__item {
+  display: grid;
+  gap: 8px;
 }
-.section-header {
+
+.detail-rates__item span {
+  color: var(--color-text-soft);
+  font-size: 13px;
+}
+
+.detail-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+
+.detail-meta div {
+  display: grid;
+  gap: 8px;
+}
+
+.detail-meta dd {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.detail-actions {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 
 .description {
-  line-height: 1.8;
-  color: #606266;
+  margin: 0;
+  color: var(--color-text-soft);
+  line-height: 1.9;
 }
 
-/* 相似电影 */
-.similar-movie {
-  cursor: pointer;
-  transition: transform 0.2s;
-}
-.similar-movie:hover {
-  transform: translateY(-3px);
-}
-.similar-movie .poster {
-  position: relative;
-  border-radius: 6px;
-  overflow: hidden;
-  margin-bottom: 8px;
-}
-.similar-movie .poster img {
-  width: 100%;
-  height: 120px;
-  object-fit: cover;
-  display: block;
-}
-.similar-movie .rating {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  background: rgba(0, 0, 0, 0.7);
-  color: #ffd700;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-size: 12px;
-}
-.similar-movie .title {
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.movie-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
 }
 
-/* 评论区 */
-.comment-input {
-  margin-bottom: 20px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #eee;
+.comment-editor {
+  display: grid;
+  gap: 12px;
 }
-.comment-list { margin-top: 20px; }
-.no-comment {
-  text-align: center;
-  color: #909399;
-  padding: 40px 0;
+
+.comment-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
 }
+
 .comment-item {
-  padding: 15px 0;
-  border-bottom: 1px solid #f0f0f0;
+  padding: 20px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.7);
 }
-.comment-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
+
+.comment-item__head {
+  margin-bottom: 12px;
 }
+
 .comment-user {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-.nickname { font-weight: 500; }
-.comment-time {
-  color: #909399;
-  font-size: 13px;
-}
-.comment-content {
-  color: #606266;
-  line-height: 1.6;
-  padding-left: 50px;
+  gap: 12px;
 }
 
-/* 评分弹窗 */
-.rating-dialog {
-  text-align: center;
-  padding: 20px 0;
+.comment-user strong {
+  display: block;
+  margin-bottom: 4px;
 }
-.rating-dialog .movie-title {
-  margin-bottom: 30px;
+
+.comment-user span {
+  color: var(--color-text-faint);
+  font-size: 12px;
+}
+
+.comment-item p,
+.empty-note {
+  margin: 0;
+  color: var(--color-text-soft);
+  line-height: 1.8;
+}
+
+.pagination-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 28px;
+}
+
+.rating-dialog {
+  display: grid;
+  gap: 20px;
+  text-align: center;
+}
+
+.rating-dialog__title {
+  margin: 0;
   font-size: 20px;
-  font-weight: 600;
-  color: #303133;
+  font-weight: 700;
 }
 
 .rating-input-main {
-  margin-bottom: 25px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px;
 }
-.rating-input-main .label {
-  color: #606266;
-  font-size: 15px;
-  font-weight: 500;
-}
-.rating-input-main .unit {
-  color: #909399;
-  font-size: 15px;
+
+.label,
+.unit {
+  color: var(--color-text-soft);
 }
 
 .quick-ratings {
-  margin-bottom: 20px;
-}
-.quick-ratings .label {
-  display: block;
-  margin-bottom: 10px;
-  color: #606266;
-  font-size: 14px;
-  text-align: center;
-}
-.rating-buttons {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  flex-wrap: wrap;
+  display: grid;
+  gap: 12px;
 }
 
+.rating-buttons,
 .rating-tips {
   display: flex;
-  gap: 8px;
-  justify-content: center;
   flex-wrap: wrap;
-  margin-top: 15px;
+  justify-content: center;
+  gap: 8px;
+}
+
+@media (max-width: 1200px) {
+  .movie-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .detail-hero__content,
+  .detail-stats,
+  .detail-meta {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .movie-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

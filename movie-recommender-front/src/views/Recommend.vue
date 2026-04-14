@@ -1,127 +1,78 @@
 <template>
   <div class="recommend-page">
-    <el-container>
-      <!-- 顶部导航栏 -->
-      <el-header class="header">
-        <div class="header-left">
-          <h2>电影推荐系统</h2>
-        </div>
-        <div class="header-right">
-          <div class="nav-buttons">
-            <el-button 
-              :type="activeMenu === '/home' ? 'default' : 'default'" 
-              @click="router.push('/home')"
-              plain
-            >
-              首页
-            </el-button>
-            <el-button 
-              :type="activeMenu === '/recommend' ? 'primary' : 'default'" 
-              @click="router.push('/recommend')"
-              plain
-            >
-              推荐
-            </el-button>
-            <el-button 
-              :type="activeMenu === '/user-info' ? 'default' : 'default'" 
-              @click="router.push('/user-info')"
-              plain
-            >
-              我的
-            </el-button>
-            <el-button 
-              v-if="userInfo.role === 1"
-              :type="activeMenu === '/admin' ? 'warning' : 'default'" 
-              @click="router.push('/admin')"
-              plain
-            >
-              管理后台
-            </el-button>
-          </div>
-          <div class="user-info">
-            <span class="user-name">{{ userInfo.nickname || userInfo.username }}</span>
-            <el-button @click="handleLogout" type="danger" size="small">退出</el-button>
-          </div>
-        </div>
-      </el-header>
+    <PageContainer>
+      <AppHeader
+        :user="userInfo"
+        active-path="/recommend"
+        title="Movie Recommender"
+        subtitle="推荐中心"
+        @logout="handleLogout"
+      />
 
-      <!-- 主内容区 -->
-      <el-main class="main" v-loading="loading">
-        <!-- 推荐类型切换 -->
-        <el-tabs v-model="activeTab" @tab-change="handleTabChange" class="recommend-tabs">
-          <el-tab-pane label="基于内容的推荐" name="content">
-            <template #label>
-              <span>基于内容的推荐</span>
-            </template>
-          </el-tab-pane>
-          <el-tab-pane label="协同过滤推荐" name="collaborative">
-            <template #label>
-              <span>协同过滤推荐</span>
-            </template>
-          </el-tab-pane>
-          <el-tab-pane label="SVD推荐" name="svd">
-            <template #label>
-              <span>SVD推荐</span>
-            </template>
-          </el-tab-pane>
-          <el-tab-pane label="混合推荐" name="hybrid">
-            <template #label>
-              <span>混合推荐</span>
-            </template>
-          </el-tab-pane>
-        </el-tabs>
-
-        <!-- 算法说明 -->
-        <el-alert
-          :title="algorithmDescription.title"
-          :description="algorithmDescription.desc"
-          type="info"
-          :closable="false"
-          show-icon
-          style="margin-bottom: 20px"
+      <div class="page-stack" v-loading="loading">
+        <RecommendationOverview
+          :active-key="activeTab"
+          :rated-count="stats.rating_count || 0"
+          :favorite-count="stats.favorite_count || 0"
+          :history-count="stats.history_count || 0"
         />
 
-        <!-- 推荐电影列表 -->
-        <el-card class="section-card">
-          <template #header>
-            <div class="section-header">
-              <span class="section-title">{{ tabTitle }}</span>
-              <el-button @click="refreshRecommend" type="primary" :loading="loading">
-                <el-icon><Refresh /></el-icon> 换一批
-              </el-button>
-            </div>
-          </template>
+        <section class="surface-panel section-shell">
+          <SectionHeader
+            eyebrow="Algorithm Switch"
+            title="切换推荐策略"
+            subtitle="四条推荐通道共用同一套界面，但会解释当前结果的来源，便于展示推荐系统的内部逻辑。"
+          >
+            <template #action>
+              <el-button type="primary" :loading="loading" @click="refreshRecommend">换一批结果</el-button>
+            </template>
+          </SectionHeader>
 
-          <div v-if="recommendMovies.length === 0" class="no-data">
-            <el-empty :description="emptyDescription">
-              <el-button type="primary" @click="goToHome">去首页找电影评分</el-button>
-            </el-empty>
+          <div class="strategy-pills">
+            <button
+              v-for="item in strategyOptions"
+              :key="item.key"
+              type="button"
+              class="strategy-pill"
+              :class="{ 'strategy-pill--active': activeTab === item.key }"
+              @click="handleTabChange(item.key)"
+            >
+              <strong>{{ item.label }}</strong>
+              <span>{{ item.tagline }}</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="surface-panel section-shell">
+          <SectionHeader
+            eyebrow="Recommendation Feed"
+            :title="currentStrategy.feedTitle"
+            :subtitle="currentStrategy.feedSubtitle"
+          />
+
+          <div v-if="recommendMovies.length > 0" class="movie-grid">
+            <MovieCard
+              v-for="movie in recommendMovies"
+              :key="movie.movie_id"
+              :movie="movie"
+              variant="recommend"
+              :badge="currentStrategy.badge"
+              :reason="buildReason(movie)"
+              @select="goToMovie(movie.movie_id)"
+            />
           </div>
 
-          <el-row :gutter="20" v-else>
-            <el-col :span="4" v-for="movie in recommendMovies" :key="movie.movie_id">
-              <div class="movie-card" @click="goToMovie(movie.movie_id)">
-                <div class="movie-poster">
-                  <img v-if="movie.poster_url" :src="movie.poster_url" :alt="movie.title" />
-                  <div v-else class="no-poster">
-                    <el-icon size="40"><Film /></el-icon>
-                  </div>
-                  <div class="movie-rating">
-                    <el-icon><Star /></el-icon>
-                    {{ movie.avg_rating || '暂无' }}
-                  </div>
-                  <div class="movie-score" v-if="movie.predict_score">
-                    预测: {{ movie.predict_score.toFixed(1) }}
-                  </div>
-                </div>
-                <div class="movie-title">{{ movie.title }}</div>
-                <div class="movie-genres">{{ formatGenres(movie.genres) }}</div>
-              </div>
-            </el-col>
-          </el-row>
-        </el-card>
-      </el-main>
-    </el-container>
+          <EmptyState
+            v-else
+            mark="AI"
+            title="当前还没有可展示的推荐结果"
+            description="这通常意味着你的评分或交互样本还不够。先去首页浏览电影并留下评分，推荐页会明显变得更像你的个人片单。"
+            action-text="去首页补充行为"
+            @action="goToHome"
+          />
+        </section>
+      </div>
+    </PageContainer>
   </div>
 </template>
 
@@ -132,63 +83,74 @@ export default {
 </script>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Star, Film, Refresh } from '@element-plus/icons-vue'
+import AppHeader from '../components/layout/AppHeader.vue'
+import PageContainer from '../components/layout/PageContainer.vue'
+import EmptyState from '../components/common/EmptyState.vue'
+import SectionHeader from '../components/common/SectionHeader.vue'
+import MovieCard from '../components/movie/MovieCard.vue'
+import RecommendationOverview from '../components/recommend/RecommendationOverview.vue'
 import request from '../utils/request'
 
 const router = useRouter()
+
 const userInfo = ref({})
 const loading = ref(true)
-const activeMenu = ref('/recommend')
 const activeTab = ref('content')
 const recommendMovies = ref([])
+const stats = ref({})
 
-// 计算标签标题
-const tabTitle = computed(() => {
-  const titles = {
-    content: '基于内容的推荐',
-    collaborative: '协同过滤推荐',
-    svd: 'SVD推荐',
-    hybrid: '混合推荐'
+const strategyOptions = [
+  {
+    key: 'content',
+    label: '内容推荐',
+    tagline: '基于题材、相似类型与内容特征'
+  },
+  {
+    key: 'collaborative',
+    label: '协同过滤',
+    tagline: '参考相似用户对电影的高分行为'
+  },
+  {
+    key: 'svd',
+    label: 'SVD',
+    tagline: '通过潜在因子模型预测你会喜欢什么'
+  },
+  {
+    key: 'hybrid',
+    label: '混合推荐',
+    tagline: '融合多路算法，作为系统主输出'
   }
-  return titles[activeTab.value] || '推荐电影'
-})
+]
 
-// 算法说明
-const algorithmDescription = computed(() => {
-  const descriptions = {
-    content: {
-      title: '📊 基于内容的推荐',
-      desc: '根据您评分较高的电影，推荐与您喜好类型相似的电影。例如您喜欢科幻片，系统会推荐更多科幻类型的电影。'
-    },
-    collaborative: {
-      title: '👥 协同过滤推荐',
-      desc: '通过分析与您评分相似的其他用户的喜好，推荐他们喜欢但您还没看过的电影。"和你品味相似的人也喜欢这个"。'
-    },
-    svd: {
-      title: '🧮 SVD矩阵分解推荐',
-      desc: '利用奇异值分解技术，从海量评分数据中挖掘潜在的电影特征和用户偏好，预测您可能会对哪些电影给出高分。'
-    },
-    hybrid: {
-      title: '🌟 混合推荐',
-      desc: '综合以上三种推荐算法的结果，取交集或加权融合，为您提供最全面、最精准的个性化推荐。'
-    }
+const strategyContent = {
+  content: {
+    badge: '内容画像',
+    feedTitle: '基于内容的推荐结果',
+    feedSubtitle: '适合冷启动，也最容易解释。系统会优先给出与你已经喜欢题材相近的电影。'
+  },
+  collaborative: {
+    badge: '相似用户',
+    feedTitle: '协同过滤推荐结果',
+    feedSubtitle: '当用户样本变多，系统会把与你口味接近的人喜欢的电影带到你的片单里。'
+  },
+  svd: {
+    badge: '预测分数',
+    feedTitle: 'SVD 潜在因子推荐结果',
+    feedSubtitle: '这部分结果更强调模型预测能力，适合展示系统对潜在兴趣的挖掘。'
+  },
+  hybrid: {
+    badge: '融合排序',
+    feedTitle: '混合推荐结果',
+    feedSubtitle: '融合内容、协同过滤和潜在因子排序，是当前系统的综合推荐视图。'
   }
-  return descriptions[activeTab.value] || { title: '推荐算法', desc: '' }
-})
+}
 
-// 空数据提示
-const emptyDescription = computed(() => {
-  if (recommendMovies.value.length === 0) {
-    return '暂无推荐数据，请先去首页浏览电影并评分，系统会根据您的喜好进行推荐'
-  }
-  return '暂无数据'
-})
+const currentStrategy = computed(() => strategyContent[activeTab.value] || strategyContent.hybrid)
 
-// ========================= 方法 =========================
-const goToMovie = (movieId) => {
+const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
 }
 
@@ -196,30 +158,22 @@ const goToHome = () => {
   router.push('/home')
 }
 
-// 格式化类型
-const formatGenres = (genres) => {
-  if (!genres) return '未知'
-  return genres.split('|').join(' / ')
+const getStats = async () => {
+  try {
+    const res = await request.get('/user/stats')
+    if (res.code === 200) {
+      stats.value = res.data || {}
+    }
+  } catch (error) {
+    console.error('获取用户统计失败', error)
+  }
 }
 
-// Tab 切换
-const handleTabChange = (paneName) => {
-  console.log('切换推荐类型:', paneName)
-  activeTab.value = paneName
-  getRecommendations()
-}
-
-// 获取推荐电影
 const getRecommendations = async () => {
-  if (!userInfo.value.user_id) return
-
-  console.log('获取推荐，类型:', activeTab.value, '用户ID:', userInfo.value.user_id)
   loading.value = true
   try {
+    const params = { top_n: 24 }
     let res
-    const params = {
-      top_n: 24  // 获取24个候选，前端随机选12个
-    }
 
     switch (activeTab.value) {
       case 'content':
@@ -231,25 +185,22 @@ const getRecommendations = async () => {
       case 'svd':
         res = await request.get('/recommend/svd', { params })
         break
-      case 'hybrid':
-        res = await request.get('/recommend/hybrid', { params })
-        break
       default:
         res = await request.get('/recommend/hybrid', { params })
+        break
     }
 
-    console.log('推荐API响应:', res)
     if (res.code === 200) {
       const allMovies = res.data || []
-      // 随机选取12个电影
       if (allMovies.length > 12) {
         const shuffled = [...allMovies].sort(() => Math.random() - 0.5)
         recommendMovies.value = shuffled.slice(0, 12)
       } else {
         recommendMovies.value = allMovies
       }
-      if (recommendMovies.value.length === 0) {
-        ElMessage.info('暂无推荐数据，可能是因为您的评分数据不足')
+
+      if (!recommendMovies.value.length) {
+        ElMessage.info('当前推荐策略暂时没有返回结果')
       }
     } else {
       ElMessage.warning(res.msg || '获取推荐失败')
@@ -262,21 +213,43 @@ const getRecommendations = async () => {
   }
 }
 
-// 刷新推荐
+const buildReason = movie => {
+  const firstGenre = movie.genres ? movie.genres.split('|')[0] : '当前兴趣'
+
+  switch (activeTab.value) {
+    case 'content':
+      return `因为你偏好 ${firstGenre} 类型`
+    case 'collaborative':
+      return '相似口味用户给出了更高评价'
+    case 'svd':
+      return movie.predict_score != null
+        ? `模型预测你会给出 ${Number(movie.predict_score).toFixed(1)} 分`
+        : '潜在因子模型认为它适合你'
+    case 'hybrid':
+      return '综合题材偏好、相似用户和预测分数后得到'
+    default:
+      return '系统推荐'
+  }
+}
+
+const handleTabChange = key => {
+  if (key === activeTab.value) return
+  activeTab.value = key
+  getRecommendations()
+}
+
 const refreshRecommend = () => {
   getRecommendations()
 }
 
-// 退出登录
 const handleLogout = () => {
   request.post('/user/logout').finally(() => {
     localStorage.removeItem('userInfo')
-    ElMessage.success('退出成功')
+    ElMessage.success('已退出登录')
     router.push('/login')
   })
 }
 
-// ========================= 初始化 =========================
 onMounted(() => {
   const user = localStorage.getItem('userInfo')
   if (!user) {
@@ -284,191 +257,76 @@ onMounted(() => {
     router.push('/login')
     return
   }
+
   userInfo.value = JSON.parse(user)
 
-  getRecommendations()
+  Promise.all([getStats(), getRecommendations()]).catch(error => {
+    console.error('初始化推荐页失败', error)
+  })
 })
 </script>
 
 <style scoped>
-.header {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: #fff;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 20px;
+.page-stack {
+  display: grid;
+  gap: 24px;
+  margin-top: 24px;
 }
 
-.header-left h2 {
-  margin: 0;
+.strategy-pills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.nav-buttons {
-  display: flex;
-  gap: 10px;
-}
-
-.nav-buttons .el-button {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.5);
-  background: transparent;
-}
-
-.nav-buttons .el-button:hover {
-  color: #fff;
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.nav-buttons .el-button--primary {
-  color: #fff;
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.2);
-}
-
-.nav-buttons .el-button--warning {
-  color: #fff;
-  border-color: #ffd700;
-  background: rgba(255, 215, 0, 0.2);
-}
-
-.nav-menu {
-  background: transparent;
-  border-bottom: none;
-}
-
-.nav-menu .el-menu-item {
-  color: #fff;
-}
-
-.nav-menu .el-menu-item.is-active {
-  background-color: rgba(255, 255, 255, 0.2);
-  border-bottom: 2px solid #fff;
-}
-
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.user-name {
-  font-size: 14px;
-}
-
-.main {
-  padding: 20px;
-  background: #f5f7fa;
-  min-height: calc(100vh - 60px);
-}
-
-.recommend-tabs {
-  margin-bottom: 20px;
-  background: #fff;
-  padding: 0 20px;
-  border-radius: 8px;
-}
-
-.section-card {
-  margin-bottom: 20px;
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.section-title {
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.no-data {
-  padding: 40px 0;
-}
-
-.movie-card {
+.strategy-pill {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid rgba(18, 52, 59, 0.08);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.64);
+  text-align: left;
   cursor: pointer;
-  transition: transform 0.2s;
-  margin-bottom: 20px;
+  transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease;
 }
 
-.movie-card:hover {
-  transform: translateY(-5px);
+.strategy-pill:hover {
+  transform: translateY(-2px);
 }
 
-.movie-poster {
-  position: relative;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+.strategy-pill strong {
+  font-size: 16px;
 }
 
-.movie-poster img {
-  width: 100%;
-  height: 200px;
-  object-fit: cover;
-  display: block;
+.strategy-pill span {
+  color: var(--color-text-soft);
+  line-height: 1.6;
 }
 
-.no-poster {
-  height: 200px;
-  background: #f0f0f0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #c0c4cc;
+.strategy-pill--active {
+  border-color: rgba(201, 109, 59, 0.28);
+  background: linear-gradient(135deg, rgba(255, 248, 238, 0.95), rgba(255, 255, 255, 0.82));
+  box-shadow: 0 20px 30px rgba(169, 72, 29, 0.08);
 }
 
-.movie-rating {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  background: rgba(0, 0, 0, 0.7);
-  color: #ffd700;
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.movie-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
 }
 
-.movie-score {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
-  color: #fff;
-  padding: 8px;
-  font-size: 12px;
-  text-align: center;
+@media (max-width: 1200px) {
+  .strategy-pills,
+  .movie-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-.movie-title {
-  font-size: 14px;
-  font-weight: 500;
-  margin-top: 8px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.movie-genres {
-  font-size: 12px;
-  color: #909399;
-  margin-top: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+@media (max-width: 640px) {
+  .strategy-pills,
+  .movie-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

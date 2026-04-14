@@ -1,19 +1,53 @@
-<!-- App.vue -->
 <template>
-  <router-view />
+  <div class="app-shell">
+    <div class="app-shell__glow app-shell__glow--left"></div>
+    <div class="app-shell__glow app-shell__glow--right"></div>
+    <div class="app-shell__content">
+      <router-view v-slot="{ Component }">
+        <transition name="page-fade" mode="out-in">
+          <component :is="Component" />
+        </transition>
+      </router-view>
+    </div>
+  </div>
 </template>
 
 <script setup>
-
 </script>
 
-<style>
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+<style scoped>
+.app-shell {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  isolation: isolate;
 }
-body {
-  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
+
+.app-shell__glow {
+  position: fixed;
+  width: 360px;
+  height: 360px;
+  border-radius: 50%;
+  filter: blur(60px);
+  pointer-events: none;
+  opacity: 0.56;
+  z-index: 0;
+}
+
+.app-shell__glow--left {
+  top: -120px;
+  left: -80px;
+  background: rgba(242, 184, 75, 0.26);
+}
+
+.app-shell__glow--right {
+  top: 160px;
+  right: -120px;
+  background: rgba(20, 107, 115, 0.18);
+}
+
+.app-shell__content {
+  position: relative;
+  z-index: 1;
 }
 </style>

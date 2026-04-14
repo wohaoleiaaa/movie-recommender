@@ -1,0 +1,38 @@
+:root {
+  --color-bg: #f5efe4;
+  --color-bg-soft: #fbf7f0;
+  --color-surface: rgba(255, 250, 242, 0.88);
+  --color-surface-strong: #fffdf8;
+  --color-surface-dark: #12343b;
+  --color-text: #1f2328;
+  --color-text-soft: #5f6673;
+  --color-text-faint: #8b92a0;
+  --color-line: rgba(18, 52, 59, 0.12);
+  --color-primary: #c96d3b;
+  --color-primary-strong: #a9481d;
+  --color-primary-soft: rgba(201, 109, 59, 0.14);
+  --color-secondary: #146b73;
+  --color-secondary-soft: rgba(20, 107, 115, 0.14);
+  --color-accent: #f2b84b;
+  --color-success: #2f8f5b;
+  --color-warning: #cc7a00;
+  --color-danger: #cb4f3f;
+  --shadow-soft: 0 20px 60px rgba(102, 74, 44, 0.12);
+  --shadow-card: 0 18px 40px rgba(59, 36, 12, 0.12);
+  --shadow-hover: 0 26px 60px rgba(33, 22, 7, 0.18);
+  --radius-xl: 28px;
+  --radius-lg: 22px;
+  --radius-md: 18px;
+  --radius-sm: 14px;
+  --space-1: 8px;
+  --space-2: 12px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --space-6: 48px;
+  --space-7: 72px;
+  --page-width: 1240px;
+  --page-width-wide: 1380px;
+  --font-body: "Avenir Next", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-display: "Trebuchet MS", "Segoe UI Variable Display", "PingFang SC", sans-serif;
+}
