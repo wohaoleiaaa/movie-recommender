@@ -117,6 +117,8 @@ def get_movie_list():
     keyword = request.args.get("keyword", "").strip()
     genre = request.args.get("genre", "")
     sort = request.args.get("sort", "")
+    year_start = request.args.get("year_start")
+    year_end = request.args.get("year_end")
 
     offset = (page - 1) * page_size
     conn = get_db_connection()
@@ -137,6 +139,12 @@ def get_movie_list():
         if genre:
             where_clauses.append("genres LIKE %s")
             params.append(f"%{genre}%")
+        if year_start:
+            where_clauses.append("CAST(release_date AS UNSIGNED) >= %s")
+            params.append(int(year_start))
+        if year_end:
+            where_clauses.append("CAST(release_date AS UNSIGNED) <= %s")
+            params.append(int(year_end))
 
         where_sql = " AND ".join(where_clauses)
         order_sql = "movie_id"

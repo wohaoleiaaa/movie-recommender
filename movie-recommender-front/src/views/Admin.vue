@@ -155,10 +155,6 @@
               </el-input>
 
               <div class="admin-toolbar__actions">
-                <el-button type="success" plain @click="approvePendingComments">
-                  <el-icon><Check /></el-icon>
-                  一键通过
-                </el-button>
                 <el-button plain @click="refreshCurrentList">
                   <el-icon><RefreshRight /></el-icon>
                   刷新
@@ -349,6 +345,10 @@
               </el-select>
 
               <div class="admin-toolbar__actions">
+                <el-button type="success" plain @click="approvePendingComments">
+                  <el-icon><Check /></el-icon>
+                  全部通过
+                </el-button>
                 <el-button plain @click="refreshCurrentList">
                   <el-icon><RefreshRight /></el-icon>
                   刷新
@@ -836,7 +836,7 @@ const handleCommentFilterChange = () => {
 
 const approvePendingComments = async () => {
   try {
-    await ElMessageBox.confirm('确定要通过所有待审核评论吗？', '一键通过', {
+    await ElMessageBox.confirm('确定要通过所有待审核评论吗？', '全部通过', {
       confirmButtonText: '确定通过',
       cancelButtonText: '取消',
       type: 'warning'

@@ -198,7 +198,7 @@ const currentHour = ref(new Date().getHours())
 let hourTimer = null
 const HERO_BATCH_SIZE = 5
 const CONTENT_BATCH_SIZE = 12
-const HOT_POOL_SIZE = 60
+const HOT_POOL_SIZE = 300
 const LATEST_POOL_SIZE = 60
 const RANDOM_POOL_SIZE = 60
 const FOR_YOU_POOL_SIZE = 60
@@ -386,8 +386,15 @@ const getHotMovies = async () => {
 }
 
 const getNewMovies = async () => {
+  const currentYear = new Date().getFullYear()
   const res = await request.get('/movie/list', {
-    params: { page: 1, page_size: LATEST_POOL_SIZE, sort: 'latest' }
+    params: {
+      page: 1,
+      page_size: LATEST_POOL_SIZE,
+      sort: 'random',
+      year_start: currentYear - 9,
+      year_end: currentYear
+    }
   })
   if (res.code === 200) {
     newMovies.value = res.data.list || []
