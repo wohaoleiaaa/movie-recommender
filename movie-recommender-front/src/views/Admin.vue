@@ -155,6 +155,10 @@
               </el-input>
 
               <div class="admin-toolbar__actions">
+                <el-button type="success" plain @click="approvePendingComments">
+                  <el-icon><Check /></el-icon>
+                  一键通过
+                </el-button>
                 <el-button plain @click="refreshCurrentList">
                   <el-icon><RefreshRight /></el-icon>
                   刷新
@@ -209,7 +213,7 @@
                 v-model:current-page="moviePage"
                 :total="movieTotal"
                 :page-size="moviePageSize"
-                layout="prev, pager, next, total"
+                layout="prev, pager, next, jumper, total"
                 @current-change="getMovies"
               />
             </div>
@@ -317,7 +321,7 @@
                 v-model:current-page="userPage"
                 :total="userTotal"
                 :page-size="userPageSize"
-                layout="prev, pager, next, total"
+                layout="prev, pager, next, jumper, total"
                 @current-change="getUsers"
               />
             </div>
@@ -427,7 +431,7 @@
                 v-model:current-page="commentPage"
                 :total="commentTotal"
                 :page-size="commentPageSize"
-                layout="prev, pager, next, total"
+                layout="prev, pager, next, jumper, total"
                 @current-change="getComments"
               />
             </div>
@@ -488,7 +492,7 @@ export default {
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ChatDotRound, DataAnalysis, Film, Plus, RefreshRight, Search, Star, User } from '@element-plus/icons-vue'
+import { ChatDotRound, Check, DataAnalysis, Film, Plus, RefreshRight, Search, Star, User } from '@element-plus/icons-vue'
 import ChartPanel from '../components/admin/ChartPanel.vue'
 import LeaderboardList from '../components/admin/LeaderboardList.vue'
 import StatsCard from '../components/common/StatsCard.vue'
@@ -828,6 +832,32 @@ const getComments = async () => {
 const handleCommentFilterChange = () => {
   commentPage.value = 1
   getComments()
+}
+
+const approvePendingComments = async () => {
+  try {
+    await ElMessageBox.confirm('确定要通过所有待审核评论吗？', '一键通过', {
+      confirmButtonText: '确定通过',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    const res = await request.post('/admin/comments/approve-pending')
+    if (res.code === 200) {
+      const count = res.data?.affected_count || 0
+      ElMessage.success(count > 0 ? `已通过 ${count} 条待审核评论` : '当前没有待审核评论')
+      commentPage.value = 1
+      getComments()
+      getDashboardStats()
+    } else {
+      ElMessage.error(res.msg || '操作失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('批量通过评论失败', error)
+      ElMessage.error('操作失败')
+    }
+  }
 }
 
 const updateCommentStatus = async (row, status) => {

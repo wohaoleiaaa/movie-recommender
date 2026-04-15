@@ -75,14 +75,9 @@
               </dl>
 
               <div class="detail-actions">
-                <el-button
-                  :type="movie.is_favorite ? 'warning' : 'default'"
-                  size="large"
-                  @click="toggleFavorite"
-                >
+                <el-button :type="movie.is_favorite ? 'warning' : 'default'" size="large" @click="toggleFavorite">
                   <el-icon><Star /></el-icon>
-                  {{ movie.is_favorite ? '已收藏' : '收藏电影' }}
-                  ({{ movie.favorite_count || 0 }})
+                  {{ movie.is_favorite ? '已收藏' : '收藏电影' }} ({{ movie.favorite_count || 0 }})
                 </el-button>
                 <el-button type="primary" size="large" @click="showRatingDialog">
                   <el-icon><Edit /></el-icon>
@@ -100,7 +95,6 @@
 
         <section class="surface-panel section-shell">
           <SectionHeader title="相关电影" />
-
           <div v-if="similarMovies.length" class="movie-grid">
             <MovieCard
               v-for="item in similarMovies"
@@ -115,10 +109,44 @@
         </section>
 
         <section class="surface-panel section-shell">
-          <SectionHeader
-            :title="`用户评论 (${commentTotal})`"
-            subtitle="新评论会先进入待审核状态，审核通过后才会出现在公开评论区。"
-          />
+          <SectionHeader :title="`TMDB影评 (${externalReviewTotal})`" :subtitle="externalReviewHint" />
+
+          <div v-loading="externalReviewsLoading" class="external-review-list">
+            <article v-for="review in externalReviews" :key="review.review_id" class="external-review-item">
+              <div class="external-review-item__head">
+                <div class="comment-user">
+                  <el-avatar :size="36">{{ review.author?.charAt(0) || 'T' }}</el-avatar>
+                  <div>
+                    <strong>{{ review.author || 'TMDB用户' }}</strong>
+                    <span>{{ review.publish_time || '时间未知' }}</span>
+                  </div>
+                </div>
+                <el-tag size="small" effect="plain">{{ review.language || '未知语种' }}</el-tag>
+              </div>
+              <p>{{ review.content }}</p>
+              <div v-if="review.url" class="external-review-item__foot">
+                <a :href="review.url" target="_blank" rel="noopener noreferrer">查看原文</a>
+              </div>
+            </article>
+          </div>
+
+          <div v-if="!externalReviewsLoading && !externalReviews.length" class="empty-note">
+            当前没有可展示的 TMDB 影评，部分电影可能只有少量或非中文评论。
+          </div>
+
+          <div v-if="externalReviewTotal > 5" class="pagination-wrap">
+            <el-pagination
+              v-model:current-page="externalReviewPage"
+              :total="externalReviewTotal"
+              :page-size="5"
+              layout="prev, pager, next, jumper"
+              @current-change="getExternalReviews"
+            />
+          </div>
+        </section>
+
+        <section class="surface-panel section-shell">
+          <SectionHeader :title="`用户评论 (${commentTotal})`" subtitle="新评论会先进入待审核状态，审核通过后公开展示。" />
 
           <div class="comment-editor">
             <el-input
@@ -148,12 +176,12 @@
           </div>
           <div v-else class="empty-note">还没有公开评论，欢迎成为第一位留言的人。</div>
 
-          <div v-if="commentTotal > 10" class="pagination-wrap">
+          <div v-if="commentTotal > 5" class="pagination-wrap">
             <el-pagination
               v-model:current-page="commentPage"
               :total="commentTotal"
-              :page-size="10"
-              layout="prev, pager, next"
+              :page-size="5"
+              layout="prev, pager, next, jumper"
               @current-change="getComments"
             />
           </div>
@@ -164,7 +192,6 @@
     <el-dialog v-model="ratingDialogVisible" title="为电影评分" width="520px">
       <div class="rating-dialog">
         <p class="rating-dialog__title">{{ movie.title }}</p>
-
         <div class="rating-input-main">
           <span class="label">请输入评分</span>
           <el-input-number
@@ -218,7 +245,7 @@ export default {
 </script>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, Edit, Film, Star } from '@element-plus/icons-vue'
@@ -239,9 +266,21 @@ const similarMovies = ref([])
 const comments = ref([])
 const commentPage = ref(1)
 const commentTotal = ref(0)
+const externalReviews = ref([])
+const externalReviewPage = ref(1)
+const externalReviewTotal = ref(0)
+const externalReviewLanguage = ref('zh-CN')
+const externalReviewsLoading = ref(false)
 const commentContent = ref('')
 const ratingDialogVisible = ref(false)
 const userRating = ref(0)
+
+const externalReviewHint = computed(() => {
+  if (externalReviewLanguage.value?.toLowerCase() === 'zh-cn') {
+    return '优先展示中文影评'
+  }
+  return '当前暂无中文影评，已展示其他语种'
+})
 
 const goBack = () => {
   if (window.history.length > 1) {
@@ -282,9 +321,7 @@ const getMovieDetail = async () => {
     const res = await request.get(`/movie/detail/${movieId}`)
     if (res.code === 200) {
       movie.value = res.data || {}
-      await request.post('/interact/history', {
-        movie_id: movieId
-      })
+      await request.post('/interact/history', { movie_id: movieId })
     } else {
       ElMessage.error(res.msg || '获取电影详情失败')
     }
@@ -301,9 +338,7 @@ const getSimilarMovies = async () => {
   if (!movieId) return
 
   try {
-    const res = await request.get(`/recommend/similar/${movieId}`, {
-      params: { top_n: 6 }
-    })
+    const res = await request.get(`/recommend/similar/${movieId}`, { params: { top_n: 6 } })
     if (res.code === 200) {
       similarMovies.value = res.data || []
     }
@@ -312,16 +347,14 @@ const getSimilarMovies = async () => {
   }
 }
 
-const getComments = async () => {
+const getComments = async (page = commentPage.value) => {
   const movieId = route.params.id
   if (!movieId) return
+  commentPage.value = page
 
   try {
     const res = await request.get(`/interact/comments/${movieId}`, {
-      params: {
-        page: commentPage.value,
-        page_size: 10
-      }
+      params: { page: commentPage.value, page_size: 5 }
     })
     if (res.code === 200) {
       comments.value = res.data.list || []
@@ -332,11 +365,41 @@ const getComments = async () => {
   }
 }
 
+const getExternalReviews = async (page = externalReviewPage.value) => {
+  const movieId = route.params.id
+  if (!movieId) return
+  externalReviewPage.value = page
+
+  externalReviewsLoading.value = true
+  try {
+    const res = await request.get(`/movie/external-reviews/${movieId}`, {
+      params: {
+        page: externalReviewPage.value,
+        page_size: 5,
+        language: 'zh-CN',
+        fallback: 1
+      }
+    })
+    if (res.code === 200) {
+      externalReviews.value = res.data?.list || []
+      externalReviewTotal.value = res.data?.total || externalReviews.value.length
+      externalReviewLanguage.value = res.data?.language || 'zh-CN'
+      return
+    }
+    externalReviews.value = []
+    externalReviewTotal.value = 0
+  } catch (error) {
+    console.error('获取 TMDB 影评失败', error)
+    externalReviews.value = []
+    externalReviewTotal.value = 0
+  } finally {
+    externalReviewsLoading.value = false
+  }
+}
+
 const toggleFavorite = async () => {
   try {
-    const res = await request.post('/interact/favorite/toggle', {
-      movie_id: movie.value.movie_id
-    })
+    const res = await request.post('/interact/favorite/toggle', { movie_id: movie.value.movie_id })
     if (res.code === 200) {
       movie.value.is_favorite = res.data.is_favorite
       movie.value.favorite_count = Math.max(
@@ -367,7 +430,6 @@ const submitRating = async () => {
       movie_id: movie.value.movie_id,
       rating: userRating.value
     })
-
     if (res.code === 200) {
       ElMessage.success('评分成功')
       movie.value.user_rating = userRating.value
@@ -393,7 +455,6 @@ const submitComment = async () => {
       movie_id: movie.value.movie_id,
       content: commentContent.value
     })
-
     if (res.code === 200) {
       ElMessage.success(res.msg || '评论提交成功')
       commentContent.value = ''
@@ -411,8 +472,10 @@ watch(
   movieId => {
     if (!movieId) return
     commentPage.value = 1
+    externalReviewPage.value = 1
     getMovieDetail()
     getSimilarMovies()
+    getExternalReviews()
     getComments()
   }
 )
@@ -428,10 +491,10 @@ onMounted(async () => {
   userInfo.value = user
   getMovieDetail()
   getSimilarMovies()
+  getExternalReviews()
   getComments()
 })
 </script>
-
 <style scoped>
 .detail-stack {
   display: grid;
@@ -584,6 +647,47 @@ onMounted(async () => {
   gap: 22px;
 }
 
+.external-review-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 2px;
+}
+
+.external-review-item {
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.72);
+  display: grid;
+  gap: 10px;
+}
+
+.external-review-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.external-review-item p {
+  margin: 0;
+  color: var(--color-text-soft);
+  line-height: 1.8;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.external-review-item__foot a {
+  color: var(--color-primary-strong);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.external-review-item__foot a:hover {
+  text-decoration: underline;
+}
+
 .comment-editor {
   display: grid;
   gap: 12px;
@@ -692,3 +796,4 @@ onMounted(async () => {
   }
 }
 </style>
+

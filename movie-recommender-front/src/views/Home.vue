@@ -21,7 +21,7 @@
               <div class="hero-search">
                 <el-input
                   v-model="searchKeyword"
-                  placeholder="搜索电影、导演或关键词"
+                  placeholder="搜索电影 / 类型 / 导演 / 演员"
                   @keyup.enter="handleSearchButtonClick"
                   @clear="handleClearSearch"
                   clearable
@@ -86,7 +86,7 @@
             v-else
             mark="?"
             title="没有找到匹配结果"
-            :description="`没有找到与“${searchKeyword}”相关的电影，建议换个关键词，或直接浏览热门电影。`"
+            :description="`没有找到与“${searchKeyword}”相关的电影，请尝试搜索电影名、类型、导演或演员。`"
             action-text="清空并返回"
             @action="handleClearSearch"
           />
@@ -96,7 +96,7 @@
               v-model:current-page="searchPage"
               :page-size="searchPageSize"
               :total="searchTotal"
-              layout="prev, pager, next"
+              layout="prev, pager, next, jumper"
               @current-change="handleSearchPageChange"
             />
           </div>
@@ -358,19 +358,8 @@ const handleContentRefresh = async () => {
   refreshContentBatch()
 }
 
-const handleContentDetail = async () => {
-  if (activeContentTab.value === 'forYou') {
-    router.push('/recommend')
-    return
-  }
-
-  if (activeContentTab.value === 'hot') {
-    await getHotMovies()
-  }
-  if (activeContentTab.value === 'latest') {
-    await getNewMovies()
-  }
-  contentShowFull.value = true
+const handleContentDetail = () => {
+  router.push('/recommend')
 }
 
 const getHotMovies = async () => {
@@ -441,7 +430,7 @@ const searchMovies = async (page = 1) => {
       searchResults.value = res.data.list || []
       searchTotal.value = res.data.total || 0
       if (!searchResults.value.length && page === 1) {
-        ElMessage.info('没有找到相关电影')
+        ElMessage.info('没有找到相关电影，请尝试电影名、类型、导演或演员')
       }
     } else {
       ElMessage.error(res.msg || '搜索失败')
@@ -525,7 +514,7 @@ watch(activeContentTab, () => {
 .hero-primary {
   display: grid;
   gap: 10px;
-  width: min(100%, 640px);
+  width: min(100%, 580px);
 }
 
 .hero-search {
@@ -548,12 +537,22 @@ watch(activeContentTab, () => {
 }
 
 :deep(.hero-banner) {
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+}
+
+:deep(.hero-copy) {
+  max-width: none;
 }
 
 :deep(.hero-copy h2) {
-  font-size: clamp(24px, 2.4vw, 32px);
+  max-width: 18ch;
+  font-size: clamp(24px, 2.4vw, 34px);
   line-height: 1.2;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 :deep(.hero-metrics) {

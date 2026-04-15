@@ -463,6 +463,31 @@ def admin_toggle_comment_status():
         conn.close()
 
 
+@admin_bp.route("/comments/approve-pending", methods=["POST"])
+@admin_required
+def admin_approve_pending_comments():
+    """Approve all comments currently waiting for review."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("UPDATE movie_comment SET status = 1 WHERE status = 2")
+        affected_count = cursor.rowcount
+        conn.commit()
+        return jsonify(
+            {
+                "code": 200,
+                "msg": f"已通过 {affected_count} 条待审核评论",
+                "data": {"affected_count": affected_count},
+            }
+        )
+    except Exception as exc:
+        conn.rollback()
+        return jsonify({"code": 500, "msg": f"操作失败：{str(exc)}"})
+    finally:
+        cursor.close()
+        conn.close()
+
+
 @admin_bp.route("/comment/<int:comment_id>", methods=["DELETE"])
 @admin_required
 def admin_delete_comment(comment_id):

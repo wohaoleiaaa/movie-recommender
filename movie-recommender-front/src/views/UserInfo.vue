@@ -75,7 +75,7 @@
                     v-model:current-page="ratingPage"
                     :total="ratingTotal"
                     :page-size="10"
-                    layout="prev, pager, next"
+                    layout="prev, pager, next, jumper"
                     @current-change="handleRatingPageChange"
                   />
                 </div>
@@ -105,7 +105,7 @@
                     v-model:current-page="favoritePage"
                     :total="favoriteTotal"
                     :page-size="10"
-                    layout="prev, pager, next"
+                    layout="prev, pager, next, jumper"
                     @current-change="handleFavoritePageChange"
                   />
                 </div>
@@ -135,7 +135,7 @@
                     v-model:current-page="historyPage"
                     :total="historyTotal"
                     :page-size="10"
-                    layout="prev, pager, next"
+                    layout="prev, pager, next, jumper"
                     @current-change="handleHistoryPageChange"
                   />
                 </div>

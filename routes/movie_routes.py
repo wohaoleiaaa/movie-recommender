@@ -2,13 +2,111 @@
 
 from flask import Blueprint, jsonify, request
 import pymysql
+import requests
 
+from config import TMDB_API_KEY
 from db import get_db_connection
 from recommenders import engine
 from utils.auth import admin_required, get_current_user
 
 
 movie_bp = Blueprint("movie", __name__)
+TMDB_API_BASE = "https://api.themoviedb.org/3"
+TMDB_TIMEOUT = 10
+TMDB_REVIEW_PAGE_SIZE = 20
+
+
+def _safe_int(value, default):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _normalize_tmdb_review(item):
+    author_details = item.get("author_details") or {}
+    raw_content = item.get("content") or ""
+    content = raw_content.strip()
+    if not content:
+        return None
+
+    author = item.get("author") or author_details.get("username") or "TMDB用户"
+    rating = author_details.get("rating")
+    iso_lang = item.get("iso_639_1") or ""
+    created_at = item.get("created_at") or item.get("updated_at") or ""
+    publish_time = ""
+    if created_at:
+        publish_time = created_at.replace("T", " ").replace("Z", "")[:19]
+
+    return {
+        "review_id": item.get("id"),
+        "author": author,
+        "author_rating": rating,
+        "language": iso_lang,
+        "publish_time": publish_time,
+        "url": item.get("url") or "",
+        "content": content,
+        "source": "TMDB",
+    }
+
+
+def _fetch_tmdb_reviews(movie_id, language, page):
+    params = {
+        "api_key": TMDB_API_KEY,
+        "page": page,
+    }
+    if language:
+        params["language"] = language
+
+    response = requests.get(
+        f"{TMDB_API_BASE}/movie/{movie_id}/reviews",
+        params=params,
+        timeout=TMDB_TIMEOUT,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def _fetch_tmdb_reviews_local_page(movie_id, language, local_page, local_page_size):
+    """Map frontend local pagination to TMDB fixed page size (20)."""
+    start_index = (local_page - 1) * local_page_size
+    current_tmdb_page = start_index // TMDB_REVIEW_PAGE_SIZE + 1
+    offset = start_index % TMDB_REVIEW_PAGE_SIZE
+
+    collected = []
+    total_results = 0
+    total_pages = 0
+
+    while len(collected) < local_page_size:
+        tmdb_data = _fetch_tmdb_reviews(movie_id=movie_id, language=language, page=current_tmdb_page)
+        if not total_results:
+            total_results = _safe_int(tmdb_data.get("total_results"), 0)
+        if not total_pages:
+            total_pages = _safe_int(tmdb_data.get("total_pages"), 0)
+
+        current_items = tmdb_data.get("results") or []
+        if offset:
+            current_items = current_items[offset:]
+            offset = 0
+
+        if not current_items:
+            break
+
+        remain = local_page_size - len(collected)
+        collected.extend(current_items[:remain])
+
+        if len(collected) >= local_page_size:
+            break
+
+        if total_pages and current_tmdb_page >= total_pages:
+            break
+
+        current_tmdb_page += 1
+
+    return {
+        "results": collected,
+        "total_results": total_results,
+    }
 
 
 @movie_bp.route("/list", methods=["GET"])
@@ -16,7 +114,7 @@ def get_movie_list():
     """返回支持分页、搜索和类型筛选的电影列表。"""
     page = int(request.args.get("page", 1))
     page_size = int(request.args.get("page_size", 20))
-    keyword = request.args.get("keyword", "")
+    keyword = request.args.get("keyword", "").strip()
     genre = request.args.get("genre", "")
     sort = request.args.get("sort", "")
 
@@ -26,17 +124,37 @@ def get_movie_list():
     try:
         where_clauses = ["status = 1"]
         params = []
+        order_params = []
 
         if keyword:
-            where_clauses.append("title LIKE %s")
-            params.append(f"%{keyword}%")
+            keyword_like = f"%{keyword}%"
+            search_fields = ["title", "genres", "director", "actors", "description"]
+            where_clauses.append(
+                "(" + " OR ".join([f"{field} LIKE %s" for field in search_fields]) + ")"
+            )
+            params.extend([keyword_like] * len(search_fields))
+            order_params.extend([keyword_like] * 5)
         if genre:
             where_clauses.append("genres LIKE %s")
             params.append(f"%{genre}%")
 
         where_sql = " AND ".join(where_clauses)
         order_sql = "movie_id"
-        if sort == "latest":
+        if keyword:
+            order_sql = """
+                CASE
+                    WHEN title LIKE %s THEN 50
+                    WHEN director LIKE %s THEN 40
+                    WHEN actors LIKE %s THEN 30
+                    WHEN genres LIKE %s THEN 20
+                    WHEN description LIKE %s THEN 10
+                    ELSE 0
+                END DESC,
+                rating_count DESC,
+                avg_rating DESC,
+                movie_id DESC
+            """
+        elif sort == "latest":
             order_sql = "create_time DESC, movie_id DESC"
         elif sort == "hot":
             order_sql = "rating_count DESC, avg_rating DESC, movie_id DESC"
@@ -53,7 +171,7 @@ def get_movie_list():
             ORDER BY {order_sql}
             LIMIT %s OFFSET %s
             """,
-            params + [page_size, offset],
+            params + order_params + [page_size, offset],
         )
         movie_list = cursor.fetchall()
 
@@ -130,6 +248,65 @@ def get_movie_detail(movie_id):
     finally:
         cursor.close()
         conn.close()
+
+
+@movie_bp.route("/external-reviews/<int:movie_id>", methods=["GET"])
+def get_external_reviews(movie_id):
+    """Return TMDB external reviews for movie detail page."""
+    if not TMDB_API_KEY:
+        return jsonify({"code": 503, "msg": "TMDB API key 未配置"})
+
+    page = max(1, _safe_int(request.args.get("page"), 1))
+    page_size = _safe_int(request.args.get("page_size"), 5)
+    page_size = min(max(1, page_size), 10)
+    language = (request.args.get("language") or "zh-CN").strip()
+    fallback = str(request.args.get("fallback", "1")).strip().lower() not in {"0", "false", "no"}
+
+    try:
+        local_data = _fetch_tmdb_reviews_local_page(
+            movie_id=movie_id,
+            language=language,
+            local_page=page,
+            local_page_size=page_size,
+        )
+        results = local_data.get("results") or []
+        total_results = local_data.get("total_results", 0)
+        used_language = language
+
+        if not results and fallback and language.lower() != "en-us":
+            local_data = _fetch_tmdb_reviews_local_page(
+                movie_id=movie_id,
+                language="en-US",
+                local_page=page,
+                local_page_size=page_size,
+            )
+            results = local_data.get("results") or []
+            total_results = local_data.get("total_results", 0)
+            used_language = "en-US"
+
+        normalized = []
+        for item in results:
+            parsed = _normalize_tmdb_review(item)
+            if parsed:
+                normalized.append(parsed)
+
+        return jsonify(
+            {
+                "code": 200,
+                "msg": "获取成功",
+                "data": {
+                    "list": normalized,
+                    "total": total_results,
+                    "page": page,
+                    "page_size": page_size,
+                    "language": used_language,
+                },
+            }
+        )
+    except requests.exceptions.RequestException as exc:
+        return jsonify({"code": 502, "msg": f"获取 TMDB 影评失败: {str(exc)}"})
+    except Exception as exc:
+        return jsonify({"code": 500, "msg": f"获取失败: {str(exc)}"})
 
 
 @movie_bp.route("/genres", methods=["GET"])
