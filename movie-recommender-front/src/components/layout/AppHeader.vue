@@ -24,7 +24,7 @@
     <div class="profile-block">
       <div class="profile-copy">
         <strong>{{ displayName }}</strong>
-        <span>{{ user?.role === 1 ? '管理员会话' : '个性化推荐已启用' }}</span>
+        <span>{{ user?.role === 1 ? '管理员账号' : '你的推荐档案已同步' }}</span>
       </div>
       <el-avatar class="profile-avatar" :size="42">{{ avatarText }}</el-avatar>
       <el-button type="primary" plain @click="$emit('logout')">退出登录</el-button>
@@ -48,11 +48,11 @@ const props = defineProps({
   },
   title: {
     type: String,
-    default: 'Movie Recommender'
+    default: '电影推荐'
   },
   subtitle: {
     type: String,
-    default: '面向电影推荐系统的交互前台'
+    default: '发现值得看的电影'
   }
 })
 
@@ -61,11 +61,14 @@ defineEmits(['logout'])
 const router = useRouter()
 
 const brandMark = computed(() => {
-  const base = (props.title || 'MR')
+  const title = (props.title || '').trim()
+  const latin = title
     .replace(/[^A-Za-z]/g, '')
     .slice(0, 2)
     .toUpperCase()
-  return base || 'MR'
+
+  if (latin) return latin
+  return title.slice(0, 2) || '荐影'
 })
 
 const displayName = computed(() => props.user?.nickname || props.user?.username || '未登录用户')
@@ -98,7 +101,7 @@ const go = path => {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
-  padding: 18px 24px;
+  padding: 14px 20px;
 }
 
 .brand-block,
@@ -109,19 +112,17 @@ const go = path => {
 }
 
 .brand-mark {
-  width: 54px;
-  height: 54px;
-  border-radius: 18px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
-  background:
-    linear-gradient(145deg, rgba(20, 107, 115, 0.95), rgba(12, 53, 61, 0.92)),
-    linear-gradient(145deg, rgba(242, 184, 75, 0.16), transparent);
-  color: #fff6ea;
+  background: linear-gradient(145deg, rgba(22, 107, 117, 0.95), rgba(16, 78, 86, 0.92));
+  color: #f5fbfc;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 .brand-copy {
@@ -132,15 +133,14 @@ const go = path => {
 .brand-copy h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 22px;
   line-height: 1.1;
 }
 
 .brand-label {
   color: var(--color-text-faint);
   font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 
 .nav-strip {
@@ -153,12 +153,12 @@ const go = path => {
 
 .nav-chip {
   border: 0;
-  padding: 11px 18px;
+  padding: 9px 16px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.78);
   color: var(--color-text-soft);
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 500;
   transition: transform 0.22s ease, background 0.22s ease, color 0.22s ease;
 }
 
@@ -168,13 +168,13 @@ const go = path => {
 }
 
 .nav-chip--active {
-  background: linear-gradient(135deg, rgba(201, 109, 59, 0.94), rgba(169, 72, 29, 0.92));
-  color: #fff8f2;
-  box-shadow: 0 14px 24px rgba(169, 72, 29, 0.2);
+  background: linear-gradient(135deg, rgba(22, 107, 117, 0.94), rgba(16, 78, 86, 0.92));
+  color: #f5fbfc;
+  box-shadow: 0 10px 22px rgba(16, 78, 86, 0.22);
 }
 
 .nav-chip--admin.nav-chip--active {
-  background: linear-gradient(135deg, rgba(20, 107, 115, 0.94), rgba(10, 72, 79, 0.92));
+  background: linear-gradient(135deg, rgba(207, 124, 52, 0.94), rgba(178, 92, 32, 0.92));
 }
 
 .profile-block {
@@ -197,7 +197,7 @@ const go = path => {
 }
 
 .profile-avatar {
-  background: linear-gradient(135deg, rgba(242, 184, 75, 0.85), rgba(201, 109, 59, 0.95));
+  background: linear-gradient(135deg, rgba(22, 107, 117, 0.88), rgba(18, 88, 96, 0.95));
   color: #fff;
   font-weight: 700;
 }

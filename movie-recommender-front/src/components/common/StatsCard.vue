@@ -37,33 +37,36 @@ defineProps({
 .stats-card {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 24px;
-  background: rgba(255, 251, 245, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  gap: 14px;
+  padding: 18px;
+  background: rgba(249, 252, 253, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(19, 35, 56, 0.08);
 }
 
 .stats-card__icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 18px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
 }
 
 .stats-card--primary .stats-card__icon {
-  background: linear-gradient(135deg, rgba(201, 109, 59, 0.95), rgba(169, 72, 29, 0.9));
+  background: linear-gradient(135deg, rgba(22, 107, 117, 0.95), rgba(16, 78, 86, 0.9));
 }
 
 .stats-card--secondary .stats-card__icon {
-  background: linear-gradient(135deg, rgba(20, 107, 115, 0.95), rgba(11, 75, 82, 0.9));
+  background: linear-gradient(135deg, rgba(58, 89, 101, 0.95), rgba(42, 72, 81, 0.9));
 }
 
 .stats-card--accent .stats-card__icon {
-  background: linear-gradient(135deg, rgba(242, 184, 75, 0.95), rgba(209, 131, 21, 0.9));
+  background: linear-gradient(135deg, rgba(207, 124, 52, 0.95), rgba(178, 92, 32, 0.9));
 }
 
 .stats-card--success .stats-card__icon {
@@ -72,22 +75,22 @@ defineProps({
 
 .stats-card__copy {
   display: grid;
-  gap: 5px;
+  gap: 4px;
 }
 
 .stats-card__copy span {
   color: var(--color-text-faint);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .stats-card__copy strong {
-  font-size: 30px;
+  font-size: 24px;
   line-height: 1;
 }
 
 .stats-card__copy p {
   margin: 0;
   color: var(--color-text-soft);
-  font-size: 13px;
+  font-size: 12px;
 }
 </style>

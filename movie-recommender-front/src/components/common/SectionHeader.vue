@@ -35,7 +35,7 @@ defineProps({
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .copy {
@@ -44,23 +44,24 @@ defineProps({
 }
 
 .eyebrow {
-  color: var(--color-secondary);
+  color: var(--color-primary);
   font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
 }
 
 .copy h3 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(22px, 2vw, 30px);
-  line-height: 1.05;
+  font-size: clamp(20px, 1.8vw, 28px);
+  line-height: 1.15;
 }
 
 .copy p {
   margin: 0;
   color: var(--color-text-soft);
-  line-height: 1.6;
+  line-height: 1.65;
+  max-width: 66ch;
 }
 
 .action {

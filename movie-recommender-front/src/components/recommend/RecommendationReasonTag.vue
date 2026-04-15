@@ -16,11 +16,11 @@ defineProps({
 .reason-tag {
   display: inline-flex;
   align-items: center;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border-radius: 999px;
-  background: rgba(20, 107, 115, 0.1);
-  color: var(--color-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 500;
 }
 </style>

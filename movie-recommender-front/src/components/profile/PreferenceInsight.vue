@@ -1,20 +1,20 @@
 <template>
   <section class="preference-insight surface-panel">
     <div class="copy">
-      <span class="eyebrow">Preference Insight</span>
-      <h3>系统正在如何理解你的偏好</h3>
+      <span class="eyebrow">兴趣画像</span>
+      <h3>系统正在形成你的观影口味轮廓</h3>
       <p>{{ summary }}</p>
     </div>
 
     <div class="insight-grid">
       <div class="insight-card">
-        <span>高频题材</span>
+        <span>核心题材</span>
         <div class="pill-row">
           <span v-for="tag in topGenres" :key="tag" class="insight-pill">{{ tag }}</span>
         </div>
       </div>
       <div class="insight-card">
-        <span>活跃度状态</span>
+        <span>互动状态</span>
         <strong>{{ activityLevel }}</strong>
         <p>{{ activityHint }}</p>
       </div>
@@ -47,8 +47,8 @@ defineProps({
 <style scoped>
 .preference-insight {
   display: grid;
-  gap: 22px;
-  padding: 28px;
+  gap: 18px;
+  padding: 22px;
 }
 
 .copy {
@@ -57,16 +57,16 @@ defineProps({
 }
 
 .eyebrow {
-  color: var(--color-secondary);
+  color: var(--color-primary);
   font-size: 12px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
 }
 
 .copy h3 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: 26px;
 }
 
 .copy p {
@@ -78,26 +78,26 @@ defineProps({
 .insight-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
 }
 
 .insight-card {
   display: grid;
-  gap: 12px;
-  padding: 20px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.68);
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.84);
 }
 
 .insight-card span {
   color: var(--color-text-faint);
   font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
 .insight-card strong {
-  font-size: 28px;
+  font-size: 24px;
 }
 
 .insight-card p {
@@ -108,12 +108,12 @@ defineProps({
 .insight-pill {
   display: inline-flex;
   align-items: center;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border-radius: 999px;
-  background: rgba(201, 109, 59, 0.1);
-  color: var(--color-primary-strong);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 @media (max-width: 767px) {

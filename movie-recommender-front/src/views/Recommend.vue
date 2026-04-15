@@ -4,7 +4,7 @@
       <AppHeader
         :user="userInfo"
         active-path="/recommend"
-        title="Movie Recommender"
+        title="电影推荐"
         subtitle="推荐"
         @logout="handleLogout"
       />
@@ -19,36 +19,44 @@
 
         <section class="surface-panel section-shell">
           <SectionHeader
-            eyebrow="Algorithm Switch"
-            title="切换推荐策略"
-            subtitle="四条推荐通道共用同一套界面，但会解释当前结果的来源，便于展示推荐系统的内部逻辑。"
-          >
-            <template #action>
-              <el-button type="primary" :loading="loading" @click="refreshRecommend">换一批结果</el-button>
-            </template>
-          </SectionHeader>
+            eyebrow="推荐方式"
+            title="切换推荐视角"
+            subtitle="默认使用混合推荐。你也可以切换为内容相似、相似用户或潜在因子，查看不同推荐结果。"
+          />
 
-          <div class="strategy-pills">
-            <button
-              v-for="item in strategyOptions"
-              :key="item.key"
-              type="button"
-              class="strategy-pill"
-              :class="{ 'strategy-pill--active': activeTab === item.key }"
-              @click="handleTabChange(item.key)"
-            >
-              <strong>{{ item.label }}</strong>
-              <span>{{ item.tagline }}</span>
-            </button>
+          <div class="strategy-toolbar">
+            <div class="strategy-pills" role="tablist" aria-label="recommend strategy">
+              <button
+                v-for="item in strategyOptions"
+                :key="item.key"
+                type="button"
+                class="strategy-pill"
+                :class="{ 'strategy-pill--active': activeTab === item.key }"
+                @click="handleTabChange(item.key)"
+              >
+                <strong>{{ item.label }}</strong>
+                <span>{{ item.tagline }}</span>
+              </button>
+            </div>
+
+            <aside class="strategy-note">
+              <span>当前策略</span>
+              <strong>{{ currentStrategy.strategyLabel }}</strong>
+              <p>{{ currentStrategy.strategyHint }}</p>
+            </aside>
           </div>
         </section>
 
         <section class="surface-panel section-shell">
           <SectionHeader
-            eyebrow="Recommendation Feed"
+            eyebrow="推荐结果"
             :title="currentStrategy.feedTitle"
             :subtitle="currentStrategy.feedSubtitle"
-          />
+          >
+            <template #action>
+              <el-button type="primary" :loading="loading" @click="refreshRecommend">换一组片单</el-button>
+            </template>
+          </SectionHeader>
 
           <div v-if="recommendMovies.length > 0" class="movie-grid">
             <MovieCard
@@ -64,9 +72,9 @@
 
           <EmptyState
             v-else
-            mark="AI"
+            mark="R"
             title="当前还没有可展示的推荐结果"
-            description="这通常意味着你的评分或交互样本还不够。先去首页浏览电影并留下评分，推荐页会明显变得更像你的个人片单。"
+            description="先在首页浏览、评分或收藏几部电影，系统会更快建立你的偏好画像。"
             action-text="去首页补充行为"
             @action="goToHome"
           />
@@ -99,53 +107,61 @@ const router = useRouter()
 
 const userInfo = ref({})
 const loading = ref(true)
-const activeTab = ref('content')
+const activeTab = ref('hybrid')
 const recommendMovies = ref([])
 const stats = ref({})
 
 const strategyOptions = [
   {
+    key: 'hybrid',
+    label: '混合推荐',
+    tagline: '默认主推荐，兼顾稳定与探索'
+  },
+  {
     key: 'content',
-    label: '内容推荐',
-    tagline: '基于题材、相似类型与内容特征'
+    label: '内容相似',
+    tagline: '优先按题材和内容特征匹配'
   },
   {
     key: 'collaborative',
-    label: '协同过滤',
-    tagline: '参考相似用户对电影的高分行为'
+    label: '相似用户',
+    tagline: '参考同口味用户的高分电影'
   },
   {
     key: 'svd',
-    label: 'SVD',
-    tagline: '通过潜在因子模型预测你会喜欢什么'
-  },
-  {
-    key: 'hybrid',
-    label: '混合推荐',
-    tagline: '融合多路算法，作为系统主输出'
+    label: '潜在因子',
+    tagline: '预测你可能会给高分的电影'
   }
 ]
 
 const strategyContent = {
+  hybrid: {
+    badge: '主推荐',
+    strategyLabel: '混合推荐',
+    strategyHint: '融合多个模型信号，适合日常使用。',
+    feedTitle: '今日为你推荐',
+    feedSubtitle: '结合题材偏好、相似用户和预测分数，优先展示当前最值得先看的电影。'
+  },
   content: {
-    badge: '内容画像',
-    feedTitle: '基于内容的推荐结果',
-    feedSubtitle: '适合冷启动，也最容易解释。系统会优先给出与你已经喜欢题材相近的电影。'
+    badge: '内容相似',
+    strategyLabel: '内容相似',
+    strategyHint: '更关注题材和内容邻近关系。',
+    feedTitle: '按内容相似度推荐',
+    feedSubtitle: '如果你想围绕已知兴趣继续扩展片单，这个视角会更直接。'
   },
   collaborative: {
     badge: '相似用户',
-    feedTitle: '协同过滤推荐结果',
-    feedSubtitle: '当用户样本变多，系统会把与你口味接近的人喜欢的电影带到你的片单里。'
+    strategyLabel: '相似用户',
+    strategyHint: '通过同口味用户行为补充探索。',
+    feedTitle: '按相似用户推荐',
+    feedSubtitle: '更容易发现“题材不同但口碑命中”的电影。'
   },
   svd: {
-    badge: '预测分数',
-    feedTitle: 'SVD 潜在因子推荐结果',
-    feedSubtitle: '这部分结果更强调模型预测能力，适合展示系统对潜在兴趣的挖掘。'
-  },
-  hybrid: {
-    badge: '融合排序',
-    feedTitle: '混合推荐结果',
-    feedSubtitle: '融合内容、协同过滤和潜在因子排序，是当前系统的综合推荐视图。'
+    badge: '预测分',
+    strategyLabel: '潜在因子',
+    strategyHint: '偏向模型预测和潜在兴趣发现。',
+    feedTitle: '按预测分数推荐',
+    feedSubtitle: '适合探索你可能会喜欢但还没接触过的电影。'
   }
 }
 
@@ -173,7 +189,7 @@ const getStats = async () => {
 const getRecommendations = async () => {
   loading.value = true
   try {
-    const params = { top_n: 24 }
+    const params = { top_n: 30 }
     let res
 
     switch (activeTab.value) {
@@ -201,7 +217,7 @@ const getRecommendations = async () => {
       }
 
       if (!recommendMovies.value.length) {
-        ElMessage.info('当前推荐策略暂时没有返回结果')
+        ElMessage.info('当前策略暂时没有返回结果')
       }
     } else {
       ElMessage.warning(res.msg || '获取推荐失败')
@@ -219,15 +235,15 @@ const buildReason = movie => {
 
   switch (activeTab.value) {
     case 'content':
-      return `因为你偏好 ${firstGenre} 类型`
+      return `因为你最近在看 ${firstGenre} 相关电影`
     case 'collaborative':
-      return '相似口味用户给出了更高评价'
+      return '同口味用户普遍给出更高评分'
     case 'svd':
       return movie.predict_score != null
-        ? `模型预测你会给出 ${Number(movie.predict_score).toFixed(1)} 分`
-        : '潜在因子模型认为它适合你'
+        ? `模型预测分 ${Number(movie.predict_score).toFixed(1)}`
+        : '模型认为这部电影与你的偏好接近'
     case 'hybrid':
-      return '综合题材偏好、相似用户和预测分数后得到'
+      return '综合题材偏好、同口味用户和模型分数'
     default:
       return '系统推荐'
   }
@@ -270,54 +286,90 @@ onMounted(async () => {
 <style scoped>
 .page-stack {
   display: grid;
-  gap: 24px;
-  margin-top: 24px;
+  gap: 20px;
+  margin-top: 18px;
+}
+
+.strategy-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 14px;
 }
 
 .strategy-pills {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 10px;
 }
 
 .strategy-pill {
   display: grid;
-  gap: 8px;
-  padding: 18px;
-  border: 1px solid rgba(18, 52, 59, 0.08);
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.64);
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid rgba(16, 47, 54, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
   text-align: left;
   cursor: pointer;
-  transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 
 .strategy-pill:hover {
-  transform: translateY(-2px);
+  transform: translateY(-1px);
 }
 
 .strategy-pill strong {
-  font-size: 16px;
+  font-size: 15px;
 }
 
 .strategy-pill span {
   color: var(--color-text-soft);
-  line-height: 1.6;
+  line-height: 1.5;
+  font-size: 12px;
 }
 
 .strategy-pill--active {
-  border-color: rgba(201, 109, 59, 0.28);
-  background: linear-gradient(135deg, rgba(255, 248, 238, 0.95), rgba(255, 255, 255, 0.82));
-  box-shadow: 0 20px 30px rgba(169, 72, 29, 0.08);
+  border-color: rgba(22, 107, 117, 0.3);
+  background: linear-gradient(135deg, rgba(22, 107, 117, 0.12), rgba(255, 255, 255, 0.84));
+}
+
+.strategy-note {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.84);
+}
+
+.strategy-note span {
+  color: var(--color-text-faint);
+  font-size: 12px;
+}
+
+.strategy-note strong {
+  font-size: 18px;
+}
+
+.strategy-note p {
+  margin: 0;
+  color: var(--color-text-soft);
+  line-height: 1.55;
+  font-size: 13px;
 }
 
 .movie-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 22px;
+  gap: 18px;
 }
 
 @media (max-width: 1200px) {
+  .strategy-toolbar {
+    grid-template-columns: 1fr;
+  }
+
   .strategy-pills,
   .movie-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -24,25 +24,25 @@
 
 .app-shell__glow {
   position: fixed;
-  width: 360px;
-  height: 360px;
+  width: 340px;
+  height: 340px;
   border-radius: 50%;
-  filter: blur(60px);
+  filter: blur(72px);
   pointer-events: none;
-  opacity: 0.56;
+  opacity: 0.42;
   z-index: 0;
 }
 
 .app-shell__glow--left {
-  top: -120px;
-  left: -80px;
-  background: rgba(242, 184, 75, 0.26);
+  top: -140px;
+  left: -110px;
+  background: rgba(22, 107, 117, 0.22);
 }
 
 .app-shell__glow--right {
-  top: 160px;
+  top: 240px;
   right: -120px;
-  background: rgba(20, 107, 115, 0.18);
+  background: rgba(207, 124, 52, 0.2);
 }
 
 .app-shell__content {

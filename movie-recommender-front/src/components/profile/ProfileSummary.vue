@@ -3,8 +3,9 @@
     <div class="profile-summary__hero">
       <el-avatar :size="80" class="profile-avatar">{{ avatarText }}</el-avatar>
       <div>
+        <span class="profile-eyebrow">个人档案</span>
         <h3>{{ user.nickname || user.username }}</h3>
-        <p>{{ user.role === 1 ? '管理员账户' : '个性化推荐用户' }}</p>
+        <p>{{ user.role === 1 ? '管理员账号' : '推荐系统用户' }}</p>
       </div>
     </div>
 
@@ -27,7 +28,7 @@
       <span v-for="tag in tags" :key="tag" class="profile-tag">{{ tag }}</span>
     </div>
 
-    <el-button type="primary" @click="$emit('edit')">编辑昵称</el-button>
+    <el-button type="primary" plain @click="$emit('edit')">编辑昵称</el-button>
   </section>
 </template>
 
@@ -58,8 +59,8 @@ const avatarText = computed(() => (props.user.nickname || props.user.username ||
 <style scoped>
 .profile-summary {
   display: grid;
-  gap: 22px;
-  padding: 28px;
+  gap: 16px;
+  padding: 20px;
 }
 
 .profile-summary__hero {
@@ -69,16 +70,22 @@ const avatarText = computed(() => (props.user.nickname || props.user.username ||
 }
 
 .profile-avatar {
-  background: linear-gradient(135deg, rgba(20, 107, 115, 0.95), rgba(201, 109, 59, 0.92));
+  background: linear-gradient(135deg, rgba(22, 107, 117, 0.95), rgba(16, 78, 86, 0.92));
   color: #fff;
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 700;
 }
 
+.profile-eyebrow {
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .profile-summary h3 {
-  margin: 0 0 6px;
+  margin: 4px 0;
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: 24px;
 }
 
 .profile-summary p {
@@ -88,7 +95,7 @@ const avatarText = computed(() => (props.user.nickname || props.user.username ||
 
 .profile-facts {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   margin: 0;
 }
 
@@ -100,8 +107,7 @@ const avatarText = computed(() => (props.user.nickname || props.user.username ||
 .profile-facts dt {
   color: var(--color-text-faint);
   font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
 }
 
 .profile-facts dd {
@@ -112,11 +118,11 @@ const avatarText = computed(() => (props.user.nickname || props.user.username ||
 .profile-tag {
   display: inline-flex;
   align-items: center;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border-radius: 999px;
-  background: rgba(20, 107, 115, 0.08);
-  color: var(--color-secondary);
+  background: rgba(22, 107, 117, 0.1);
+  color: var(--color-primary);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 </style>

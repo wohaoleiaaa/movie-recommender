@@ -13,9 +13,9 @@ body {
   color: var(--color-text);
   font-family: var(--font-body);
   background:
-    radial-gradient(circle at top left, rgba(242, 184, 75, 0.24), transparent 28%),
-    radial-gradient(circle at top right, rgba(20, 107, 115, 0.18), transparent 32%),
-    linear-gradient(180deg, #fdf8f0 0%, #f6efe3 46%, #f4eee5 100%);
+    radial-gradient(circle at 12% -10%, rgba(22, 107, 117, 0.12), transparent 36%),
+    radial-gradient(circle at 85% 0, rgba(207, 124, 52, 0.12), transparent 28%),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 52%, #eef2f6 100%);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -49,14 +49,14 @@ img {
 
 .surface-panel {
   background: var(--color-surface);
-  border: 1px solid rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(10px);
 }
 
 .section-shell {
-  padding: var(--space-5);
+  padding: 24px;
 }
 
 .metric-grid {
@@ -94,9 +94,9 @@ img {
 
 .el-button--primary.is-plain {
   --el-button-text-color: var(--color-primary);
-  --el-button-bg-color: rgba(201, 109, 59, 0.08);
-  --el-button-border-color: rgba(201, 109, 59, 0.22);
-  --el-button-hover-bg-color: rgba(201, 109, 59, 0.14);
+  --el-button-bg-color: rgba(22, 107, 117, 0.08);
+  --el-button-border-color: rgba(22, 107, 117, 0.22);
+  --el-button-hover-bg-color: rgba(22, 107, 117, 0.14);
 }
 
 .el-card {
@@ -108,12 +108,12 @@ img {
 .el-input__wrapper,
 .el-textarea__inner,
 .el-select__wrapper {
-  border-radius: 16px;
-  box-shadow: 0 0 0 1px rgba(18, 52, 59, 0.08) inset;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px rgba(16, 47, 54, 0.08) inset;
 }
 
 .el-tabs__nav-wrap::after {
-  background: rgba(18, 52, 59, 0.08);
+  background: rgba(16, 47, 54, 0.08);
 }
 
 .el-tabs__active-bar {

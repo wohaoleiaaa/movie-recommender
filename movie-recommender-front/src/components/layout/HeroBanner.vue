@@ -48,9 +48,9 @@ defineProps({
 <style scoped>
 .hero-banner {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 0.9fr);
-  gap: 28px;
-  padding: 34px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+  gap: 24px;
+  padding: 28px;
   overflow: hidden;
   position: relative;
 }
@@ -60,8 +60,8 @@ defineProps({
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 14% 18%, rgba(242, 184, 75, 0.18), transparent 24%),
-    radial-gradient(circle at 82% 28%, rgba(20, 107, 115, 0.14), transparent 22%);
+    radial-gradient(circle at 12% 16%, rgba(22, 107, 117, 0.14), transparent 28%),
+    radial-gradient(circle at 84% 24%, rgba(207, 124, 52, 0.12), transparent 24%);
   pointer-events: none;
 }
 
@@ -74,41 +74,40 @@ defineProps({
 .hero-copy {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 .hero-eyebrow {
   display: inline-flex;
   align-self: flex-start;
-  padding: 8px 12px;
+  padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(20, 107, 115, 0.1);
-  color: var(--color-secondary);
+  background: rgba(22, 107, 117, 0.1);
+  color: var(--color-primary);
   font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 
 .hero-copy h2 {
   margin: 0;
-  max-width: 12ch;
+  max-width: 14ch;
   font-family: var(--font-display);
-  font-size: clamp(34px, 4vw, 54px);
-  line-height: 0.96;
+  font-size: clamp(30px, 3.5vw, 46px);
+  line-height: 1.04;
 }
 
 .hero-copy p {
   margin: 0;
   max-width: 56ch;
   color: var(--color-text-soft);
-  font-size: 16px;
-  line-height: 1.7;
+  font-size: 15px;
+  line-height: 1.72;
 }
 
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 12px;
 }
 
 .hero-metrics {
@@ -119,21 +118,21 @@ defineProps({
 }
 
 .hero-metric {
-  padding: 18px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.66);
-  border: 1px solid rgba(255, 255, 255, 0.52);
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.68);
 }
 
 .hero-metric strong {
   display: block;
-  margin-bottom: 8px;
-  font-size: 28px;
+  margin-bottom: 6px;
+  font-size: 24px;
 }
 
 .hero-metric span {
   color: var(--color-text-faint);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .hero-aside {

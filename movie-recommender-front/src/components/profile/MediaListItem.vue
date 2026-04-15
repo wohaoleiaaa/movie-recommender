@@ -18,7 +18,7 @@
         <strong>{{ item.rating }}</strong>
       </div>
       <div v-else class="history-note">
-        最近浏览后会继续影响系统的兴趣热度判断。
+        最近浏览会继续影响系统对你短期兴趣的判断。
       </div>
     </div>
   </article>
@@ -56,17 +56,17 @@ const genreText = computed(() => {
 .media-item {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
-  gap: 18px;
-  padding: 16px;
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.74);
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  gap: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   cursor: pointer;
 }
 
 .media-poster {
   aspect-ratio: 0.7;
-  border-radius: 18px;
+  border-radius: 12px;
   overflow: hidden;
   background: linear-gradient(135deg, rgba(20, 107, 115, 0.2), rgba(20, 107, 115, 0.78));
 }
@@ -103,7 +103,7 @@ const genreText = computed(() => {
 
 .media-copy__head h4 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .media-copy__head span {

@@ -35,27 +35,27 @@ defineEmits(['action'])
 .empty-state {
   display: grid;
   justify-items: center;
-  gap: 12px;
-  padding: 48px 18px;
+  gap: 10px;
+  padding: 42px 18px;
   text-align: center;
 }
 
 .empty-mark {
-  width: 64px;
-  height: 64px;
-  border-radius: 22px;
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, rgba(20, 107, 115, 0.12), rgba(201, 109, 59, 0.16));
-  color: var(--color-secondary);
+  background: linear-gradient(135deg, rgba(22, 107, 117, 0.14), rgba(207, 124, 52, 0.18));
+  color: var(--color-primary);
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
 }
 
 .empty-state h4 {
   margin: 0;
-  font-size: 20px;
+  font-size: 18px;
 }
 
 .empty-state p {

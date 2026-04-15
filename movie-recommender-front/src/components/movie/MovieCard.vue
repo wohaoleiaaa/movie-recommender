@@ -69,16 +69,16 @@ const predictText = computed(() => {
 <style scoped>
 .movie-card {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   cursor: pointer;
 }
 
 .poster-shell {
   position: relative;
   aspect-ratio: 0.72;
-  border-radius: 24px;
+  border-radius: 18px;
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(20, 107, 115, 0.14), rgba(12, 52, 59, 0.72));
+  background: linear-gradient(180deg, rgba(22, 107, 117, 0.14), rgba(16, 47, 54, 0.72));
   box-shadow: var(--shadow-card);
 }
 
@@ -105,17 +105,17 @@ const predictText = computed(() => {
 .rating-chip,
 .predict-chip {
   position: absolute;
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
   color: #fff8f0;
 }
 
 .rating-chip {
-  top: 14px;
-  left: 14px;
+  top: 12px;
+  left: 12px;
   display: grid;
   gap: 4px;
-  padding: 10px 12px;
-  border-radius: 16px;
+  padding: 8px 10px;
+  border-radius: 12px;
   background: rgba(18, 29, 37, 0.56);
 }
 
@@ -125,21 +125,25 @@ const predictText = computed(() => {
 }
 
 .rating-chip strong {
-  font-size: 20px;
+  font-size: 18px;
   line-height: 1;
 }
 
 .predict-chip {
-  right: 14px;
-  bottom: 14px;
-  padding: 9px 12px;
+  right: 12px;
+  bottom: 12px;
+  padding: 8px 10px;
   border-radius: 999px;
-  background: rgba(201, 109, 59, 0.85);
+  background: rgba(207, 124, 52, 0.9);
 }
 
 .movie-copy {
   display: grid;
-  gap: 10px;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.82);
 }
 
 .movie-copy__head {
@@ -151,7 +155,7 @@ const predictText = computed(() => {
 
 .movie-copy__head h4 {
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.35;
 }
 
@@ -163,32 +167,32 @@ const predictText = computed(() => {
 
 .movie-genres {
   margin: 0;
-  min-height: 40px;
+  min-height: 38px;
   color: var(--color-text-soft);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.5;
 }
 
 .meta-pill {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
-  padding: 7px 12px;
+  min-height: 28px;
+  padding: 6px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .meta-pill--accent {
-  background: rgba(201, 109, 59, 0.12);
-  color: var(--color-primary-strong);
+  background: var(--color-accent-soft);
+  color: #9f571c;
 }
 
 .meta-pill--soft {
-  background: rgba(20, 107, 115, 0.1);
-  color: var(--color-secondary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .movie-card--compact .poster-shell {
-  border-radius: 20px;
+  border-radius: 16px;
 }
 </style>
