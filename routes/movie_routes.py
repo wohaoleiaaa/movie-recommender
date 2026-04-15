@@ -23,6 +23,13 @@ def _safe_int(value, default):
         return default
 
 
+def _safe_float(value, default):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _normalize_tmdb_review(item):
     author_details = item.get("author_details") or {}
     raw_content = item.get("content") or ""
@@ -117,8 +124,10 @@ def get_movie_list():
     keyword = request.args.get("keyword", "").strip()
     genre = request.args.get("genre", "")
     sort = request.args.get("sort", "")
-    year_start = request.args.get("year_start")
-    year_end = request.args.get("year_end")
+    year_min = _safe_int(request.args.get("year_min") or request.args.get("year_start"), None)
+    year_max = _safe_int(request.args.get("year_max") or request.args.get("year_end"), None)
+    rating_min = _safe_float(request.args.get("rating_min"), None)
+    rating_max = _safe_float(request.args.get("rating_max"), None)
 
     offset = (page - 1) * page_size
     conn = get_db_connection()
@@ -137,14 +146,24 @@ def get_movie_list():
             params.extend([keyword_like] * len(search_fields))
             order_params.extend([keyword_like] * 5)
         if genre:
-            where_clauses.append("genres LIKE %s")
-            params.append(f"%{genre}%")
-        if year_start:
-            where_clauses.append("CAST(release_date AS UNSIGNED) >= %s")
-            params.append(int(year_start))
-        if year_end:
-            where_clauses.append("CAST(release_date AS UNSIGNED) <= %s")
-            params.append(int(year_end))
+            genre_values = [item.strip() for item in genre.split(",") if item.strip()]
+            if genre_values:
+                where_clauses.append(
+                    "(" + " OR ".join(["genres LIKE %s"] * len(genre_values)) + ")"
+                )
+                params.extend([f"%{item}%" for item in genre_values])
+        if year_min is not None:
+            where_clauses.append("CAST(NULLIF(release_date, '') AS UNSIGNED) >= %s")
+            params.append(year_min)
+        if year_max is not None:
+            where_clauses.append("CAST(NULLIF(release_date, '') AS UNSIGNED) <= %s")
+            params.append(year_max)
+        if rating_min is not None:
+            where_clauses.append("avg_rating >= %s")
+            params.append(rating_min)
+        if rating_max is not None:
+            where_clauses.append("avg_rating <= %s")
+            params.append(rating_max)
 
         where_sql = " AND ".join(where_clauses)
         order_sql = "movie_id"

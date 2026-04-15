@@ -77,6 +77,7 @@ const avatarText = computed(() => displayName.value.slice(0, 1).toUpperCase())
 const navItems = computed(() => {
   const base = [
     { path: '/home', label: '首页' },
+    { path: '/all', label: '所有' },
     { path: '/recommend', label: '推荐' },
     { path: '/user-info', label: '我的' }
   ]
