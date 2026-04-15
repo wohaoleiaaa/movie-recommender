@@ -3,8 +3,7 @@
     <div class="brand-block">
       <div class="brand-mark">{{ brandMark }}</div>
       <div class="brand-copy">
-        <span class="brand-label">{{ title }}</span>
-        <h1>{{ subtitle }}</h1>
+        <h1>{{ title }}</h1>
       </div>
     </div>
 
@@ -24,7 +23,6 @@
     <div class="profile-block">
       <div class="profile-copy">
         <strong>{{ displayName }}</strong>
-        <span>{{ user?.role === 1 ? '管理员账号' : '你的推荐档案已同步' }}</span>
       </div>
       <el-avatar class="profile-avatar" :size="42">{{ avatarText }}</el-avatar>
       <el-button type="primary" plain @click="$emit('logout')">退出登录</el-button>
@@ -83,7 +81,7 @@ const navItems = computed(() => {
   ]
 
   if (props.user?.role === 1) {
-    base.push({ path: '/admin', label: '运营后台' })
+    base.push({ path: '/admin', label: '后台' })
   }
 
   return base
@@ -98,18 +96,22 @@ const go = path => {
 
 <style scoped>
 .app-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 14px 20px;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 18px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .brand-block,
 .profile-block {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  flex: 0 0 auto;
+  min-width: 0;
 }
 
 .brand-mark {
@@ -127,8 +129,8 @@ const go = path => {
 }
 
 .brand-copy {
-  display: grid;
-  gap: 4px;
+  display: block;
+  min-width: 0;
 }
 
 .brand-copy h1 {
@@ -136,30 +138,35 @@ const go = path => {
   font-family: var(--font-display);
   font-size: 22px;
   line-height: 1.1;
-}
-
-.brand-label {
-  color: var(--color-text-faint);
-  font-size: 12px;
-  letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 .nav-strip {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nav-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .nav-chip {
+  flex: 0 0 auto;
   border: 0;
-  padding: 9px 16px;
+  padding: 9px 15px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.78);
   color: var(--color-text-soft);
   cursor: pointer;
   font-weight: 500;
+  white-space: nowrap;
   transition: transform 0.22s ease, background 0.22s ease, color 0.22s ease;
 }
 
@@ -180,21 +187,22 @@ const go = path => {
 
 .profile-block {
   justify-content: flex-end;
+  flex-wrap: nowrap;
 }
 
 .profile-copy {
-  display: grid;
-  gap: 4px;
+  display: block;
   text-align: right;
+  min-width: 0;
 }
 
 .profile-copy strong {
+  display: block;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 14px;
-}
-
-.profile-copy span {
-  color: var(--color-text-faint);
-  font-size: 12px;
 }
 
 .profile-avatar {
@@ -205,32 +213,47 @@ const go = path => {
 
 @media (max-width: 1120px) {
   .app-header {
-    grid-template-columns: 1fr;
-    justify-items: start;
+    gap: 12px;
+    padding: 12px 14px;
   }
 
-  .nav-strip,
-  .profile-block {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  .profile-copy {
-    text-align: left;
-  }
-}
-
-@media (max-width: 767px) {
-  .app-header {
-    padding: 18px;
+  .brand-mark {
+    width: 44px;
+    height: 44px;
   }
 
   .brand-copy h1 {
     font-size: 20px;
   }
 
-  .profile-block {
-    flex-wrap: wrap;
+  .nav-chip {
+    padding: 8px 12px;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-header {
+    gap: 10px;
+  }
+
+  .brand-mark {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+
+  .brand-copy h1,
+  .profile-copy {
+    display: none;
+  }
+
+  .profile-avatar {
+    --el-avatar-size: 36px;
+  }
+
+  .profile-block .el-button {
+    padding: 8px 10px;
   }
 }
 </style>

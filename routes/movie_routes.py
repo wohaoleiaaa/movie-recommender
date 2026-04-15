@@ -147,11 +147,9 @@ def get_movie_list():
             order_params.extend([keyword_like] * 5)
         if genre:
             genre_values = [item.strip() for item in genre.split(",") if item.strip()]
-            if genre_values:
-                where_clauses.append(
-                    "(" + " OR ".join(["genres LIKE %s"] * len(genre_values)) + ")"
-                )
-                params.extend([f"%{item}%" for item in genre_values])
+            for item in genre_values:
+                where_clauses.append("genres LIKE %s")
+                params.append(f"%{item}%")
         if year_min is not None:
             where_clauses.append("CAST(NULLIF(release_date, '') AS UNSIGNED) >= %s")
             params.append(year_min)
@@ -185,6 +183,8 @@ def get_movie_list():
             order_sql = "create_time DESC, movie_id DESC"
         elif sort == "hot":
             order_sql = "rating_count DESC, avg_rating DESC, movie_id DESC"
+        elif sort == "rating":
+            order_sql = "avg_rating DESC, rating_count DESC, movie_id DESC"
         elif sort == "random":
             order_sql = "RAND()"
 
