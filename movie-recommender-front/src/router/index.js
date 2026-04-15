@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from '../views/Home.vue'
 import AllMovies from '../views/AllMovies.vue'
+import Ranking from '../views/Ranking.vue'
 import Login from '../views/Login.vue'
 import Recommend from '../views/Recommend.vue'
 import UserInfo from '../views/UserInfo.vue'
@@ -22,6 +23,12 @@ const routes = [
     path: '/all',
     name: 'AllMovies',
     component: AllMovies,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/ranking',
+    name: 'Ranking',
+    component: Ranking,
     meta: { requiresAuth: true }
   },
   {

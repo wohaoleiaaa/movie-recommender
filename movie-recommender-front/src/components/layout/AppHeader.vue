@@ -76,6 +76,7 @@ const navItems = computed(() => {
   const base = [
     { path: '/home', label: '首页' },
     { path: '/all', label: '所有' },
+    { path: '/ranking', label: '排行榜' },
     { path: '/recommend', label: '推荐' },
     { path: '/user-info', label: '我的' }
   ]
@@ -145,7 +146,7 @@ const go = path => {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
   flex: 1 1 auto;
   flex-wrap: nowrap;
   min-width: 0;
@@ -160,7 +161,7 @@ const go = path => {
 .nav-chip {
   flex: 0 0 auto;
   border: 0;
-  padding: 9px 15px;
+  padding: 9px 13px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.78);
   color: var(--color-text-soft);
