@@ -35,7 +35,7 @@
             <section class="hero-carousel-card">
               <div class="hero-carousel-card__head">
                 <div>
-                  <span>今日推荐</span>
+                  <span>猜你喜欢</span>
                 </div>
                 <el-button plain :disabled="!canRefreshHeroBatch" @click="refreshHeroBatch">换一批</el-button>
               </div>
@@ -103,66 +103,52 @@
         </section>
 
         <template v-else>
-          <section v-if="forYouMovies.length" class="page-section surface-panel section-shell">
+          <section class="page-section content-tabbar surface-panel">
+            <button
+              v-for="item in contentTabs"
+              :key="item.key"
+              type="button"
+              class="content-tabbar__item"
+              :class="{ 'content-tabbar__item--active': activeContentTab === item.key }"
+              @click="activeContentTab = item.key"
+            >
+              {{ item.label }}
+            </button>
+          </section>
+
+          <section class="page-section surface-panel section-shell unified-content-panel">
             <SectionHeader
-              eyebrow="为你推荐"
-              title="最近适合你看的电影"
-              subtitle="这批电影来自你的个性化推荐结果，可作为你今晚的优先候选。"
+              :title="currentContentMeta.title"
             >
               <template #action>
-                <el-button plain @click="router.push('/recommend')">查看更多推荐</el-button>
+                <div class="content-actions">
+                  <el-button plain @click="handleContentRefresh">换一批</el-button>
+                  <el-button type="primary" @click="handleContentDetail">详细推荐</el-button>
+                </div>
               </template>
             </SectionHeader>
 
-            <div class="movie-grid">
-              <MovieCard
-                v-for="movie in forYouMovies"
-                :key="movie.movie_id"
-                :movie="movie"
-                badge="为你推荐"
-                @select="goToMovie(movie.movie_id)"
-              />
-            </div>
-          </section>
-
-          <section class="page-section surface-panel section-shell">
-            <SectionHeader
-              eyebrow="热门电影"
-              title="大家都在看"
-              subtitle="先从高热度内容开始，再决定今晚看什么。"
-            >
-              <template #action>
-                <el-button plain @click="router.push('/recommend')">看个性推荐</el-button>
-              </template>
-            </SectionHeader>
-
-            <div class="movie-grid">
-              <MovieCard
-                v-for="movie in hotMovies"
-                :key="movie.movie_id"
-                :movie="movie"
-                badge="热门"
-                @select="goToMovie(movie.movie_id)"
-              />
-            </div>
-          </section>
-
-          <section class="page-section surface-panel section-shell">
-            <SectionHeader
-              eyebrow="最新入库"
-              title="最近新加入的电影"
-              subtitle="如果你想看点更新鲜的内容，可以从这里继续探索。"
-            />
-
-            <div class="movie-grid">
-              <MovieCard
-                v-for="movie in newMovies"
-                :key="movie.movie_id"
-                :movie="movie"
-                badge="新入库"
-                @select="goToMovie(movie.movie_id)"
-              />
-            </div>
+            <transition name="content-fade" mode="out-in">
+              <div :key="`${activeContentTab}-${contentShowFull ? 'full' : 'batch'}`">
+                <div v-if="currentContentMovies.length" class="movie-grid">
+                  <MovieCard
+                    v-for="movie in currentContentMovies"
+                    :key="movie.movie_id"
+                    :movie="movie"
+                    :badge="currentContentMeta.badge"
+                    @select="goToMovie(movie.movie_id)"
+                  />
+                </div>
+                <EmptyState
+                  v-else
+                  mark="..."
+                  :title="currentContentMeta.emptyTitle"
+                  :description="currentContentMeta.emptyDescription"
+                  action-text="去推荐页看看"
+                  @action="router.push('/recommend')"
+                />
+              </div>
+            </transition>
           </section>
         </template>
       </div>
@@ -177,7 +163,7 @@ export default {
 </script>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AppHeader from '../components/layout/AppHeader.vue'
@@ -203,6 +189,9 @@ const hotMovies = ref([])
 const newMovies = ref([])
 const recommendPreview = ref([])
 const heroBatchMovies = ref([])
+const activeContentTab = ref('forYou')
+const contentBatchMovies = ref([])
+const contentShowFull = ref(false)
 const stats = ref({})
 const currentHour = ref(new Date().getHours())
 let hourTimer = null
@@ -231,6 +220,51 @@ const forYouMovies = computed(() => {
   return recommendPreview.value.filter(item => !heroIds.has(item.movie_id)).slice(0, 6)
 })
 
+const contentTabs = [
+  { key: 'forYou', label: '为你推荐' },
+  { key: 'hot', label: '热门电影' },
+  { key: 'latest', label: '最新电影' }
+]
+
+const contentMetaMap = {
+  forYou: {
+    title: '最近适合你看的电影',
+    badge: '为你推荐',
+    emptyTitle: '暂时没有可展示的推荐内容',
+    emptyDescription: '可以先去浏览或评分几部电影，系统会更快生成你的片单。'
+  },
+  hot: {
+    title: '大家都在看',
+    badge: '热门',
+    emptyTitle: '热门电影暂时不可用',
+    emptyDescription: '稍后刷新再试，或者先到推荐页看看。'
+  },
+  latest: {
+    title: '最近新加入的电影',
+    badge: '新入库',
+    emptyTitle: '暂时没有最新入库数据',
+    emptyDescription: '可以先浏览热门或个性化推荐内容。'
+  }
+}
+
+const currentContentMeta = computed(() => contentMetaMap[activeContentTab.value] || contentMetaMap.forYou)
+
+const currentContentSource = computed(() => {
+  switch (activeContentTab.value) {
+    case 'hot':
+      return hotMovies.value
+    case 'latest':
+      return newMovies.value
+    default:
+      return forYouMovies.value
+  }
+})
+
+const currentContentMovies = computed(() => {
+  if (contentShowFull.value) return currentContentSource.value
+  return contentBatchMovies.value
+})
+
 const greetingPrefix = computed(() => {
   const hour = currentHour.value
   if (hour >= 0 && hour < 5) return '凌晨好'
@@ -255,12 +289,12 @@ const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
 }
 
-const pickRandomBatch = source => {
+const pickRandomBatch = (source, size = 5) => {
   if (!source.length) return []
 
   const cloned = [...source]
   const selected = []
-  while (cloned.length > 0 && selected.length < 5) {
+  while (cloned.length > 0 && selected.length < size) {
     const index = Math.floor(Math.random() * cloned.length)
     selected.push(cloned.splice(index, 1)[0])
   }
@@ -269,6 +303,50 @@ const pickRandomBatch = source => {
 
 const refreshHeroBatch = () => {
   heroBatchMovies.value = pickRandomBatch(heroBatchSource.value)
+}
+
+const refreshContentBatch = () => {
+  const source = currentContentSource.value
+  contentShowFull.value = false
+  if (!source.length) {
+    contentBatchMovies.value = []
+    return
+  }
+
+  if (source.length <= 12) {
+    contentBatchMovies.value = [...source]
+    return
+  }
+
+  contentBatchMovies.value = pickRandomBatch(source, 12)
+}
+
+const handleContentRefresh = async () => {
+  if (activeContentTab.value === 'hot') {
+    await getHotMovies()
+  }
+  if (activeContentTab.value === 'latest') {
+    await getNewMovies()
+  }
+  if (activeContentTab.value === 'forYou') {
+    await getRecommendPreview()
+  }
+  refreshContentBatch()
+}
+
+const handleContentDetail = async () => {
+  if (activeContentTab.value === 'forYou') {
+    router.push('/recommend')
+    return
+  }
+
+  if (activeContentTab.value === 'hot') {
+    await getHotMovies()
+  }
+  if (activeContentTab.value === 'latest') {
+    await getNewMovies()
+  }
+  contentShowFull.value = true
 }
 
 const getHotMovies = async () => {
@@ -395,6 +473,7 @@ onMounted(async () => {
     })
     .finally(() => {
       refreshHeroBatch()
+      refreshContentBatch()
       loading.value = false
     })
 
@@ -405,6 +484,10 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (hourTimer) clearInterval(hourTimer)
+})
+
+watch(activeContentTab, () => {
+  refreshContentBatch()
 })
 </script>
 
@@ -583,6 +666,65 @@ onUnmounted(() => {
   gap: 18px;
 }
 
+.content-tabbar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 8px;
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+}
+
+.content-tabbar__item {
+  border: 0;
+  min-height: 42px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--color-text-soft);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.content-tabbar__item:hover {
+  transform: translateY(-1px);
+  color: var(--color-text);
+}
+
+.content-tabbar__item--active {
+  background: linear-gradient(135deg, rgba(22, 107, 117, 0.16), rgba(255, 255, 255, 0.9));
+  color: var(--color-primary-strong);
+}
+
+.unified-content-panel {
+  min-height: 520px;
+}
+
+.unified-content-panel :deep(.section-header) {
+  margin-bottom: 14px;
+}
+
+.unified-content-panel :deep(.copy) {
+  gap: 0;
+}
+
+.content-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.content-fade-enter-active,
+.content-fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.content-fade-enter-from,
+.content-fade-leave-to {
+  opacity: 0.2;
+}
+
 .pagination-wrap {
   display: flex;
   justify-content: center;
@@ -618,6 +760,19 @@ onUnmounted(() => {
 @media (max-width: 767px) {
   .movie-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .content-tabbar {
+    grid-template-columns: 1fr;
+    position: static;
+  }
+
+  .content-actions {
+    width: 100%;
+  }
+
+  .content-actions .el-button {
+    flex: 1;
   }
 }
 
