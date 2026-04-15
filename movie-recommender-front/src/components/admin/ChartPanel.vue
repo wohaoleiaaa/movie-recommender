@@ -2,10 +2,10 @@
   <section class="chart-panel surface-panel">
     <div class="chart-panel__head">
       <div>
-        <span class="eyebrow">{{ eyebrow }}</span>
+        <span v-if="eyebrow" class="eyebrow">{{ eyebrow }}</span>
         <h3>{{ title }}</h3>
       </div>
-      <p>{{ subtitle }}</p>
+      <p v-if="subtitle">{{ subtitle }}</p>
     </div>
     <slot />
   </section>
@@ -32,8 +32,8 @@ defineProps({
 <style scoped>
 .chart-panel {
   display: grid;
-  gap: 22px;
-  padding: 28px;
+  gap: 14px;
+  padding: 20px;
 }
 
 .chart-panel__head {
@@ -44,16 +44,18 @@ defineProps({
 }
 
 .chart-panel__head h3 {
-  margin: 4px 0 0;
+  margin: 0;
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: 24px;
+  color: var(--color-primary-strong);
 }
 
 .chart-panel__head p {
   margin: 0;
-  max-width: 32ch;
+  max-width: 28ch;
   color: var(--color-text-soft);
-  line-height: 1.7;
+  line-height: 1.55;
+  font-size: 13px;
 }
 
 .eyebrow {

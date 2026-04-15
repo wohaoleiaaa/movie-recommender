@@ -78,7 +78,7 @@ const navItems = computed(() => {
   const base = [
     { path: '/home', label: '首页' },
     { path: '/recommend', label: '推荐' },
-    { path: '/user-info', label: '我的画像' }
+    { path: '/user-info', label: '我的' }
   ]
 
   if (props.user?.role === 1) {

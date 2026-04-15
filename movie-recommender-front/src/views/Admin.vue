@@ -12,178 +12,197 @@
       <div class="admin-shell">
         <aside class="admin-nav surface-panel">
           <div class="admin-nav__copy">
-            <span>Operations Console</span>
             <h2>后台导航</h2>
-            <p>先看数据总览，再切进电影、用户和评论管理。</p>
+            <p>选择模块后可直接进行管理操作。</p>
           </div>
 
-          <button
-            v-for="item in menuItems"
-            :key="item.key"
-            type="button"
-            class="nav-item"
-            :class="{ 'nav-item--active': activeMenu === item.key }"
-            @click="handleMenuSelect(item.key)"
-          >
-            <strong>{{ item.label }}</strong>
-            <span>{{ item.desc }}</span>
-          </button>
+          <nav class="admin-menu" aria-label="后台菜单">
+            <button
+              v-for="item in menuItems"
+              :key="item.key"
+              type="button"
+              class="admin-menu__item"
+              :class="{ 'admin-menu__item--active': activeMenu === item.key }"
+              @click="handleMenuSelect(item.key)"
+            >
+              <el-icon class="admin-menu__icon"><component :is="item.icon" /></el-icon>
+              <span>{{ item.label }}</span>
+            </button>
+          </nav>
         </aside>
 
         <main class="admin-main">
           <template v-if="activeMenu === 'dashboard'">
-            <section class="surface-panel admin-hero">
-              <div class="admin-hero__copy">
-                <span>Dashboard Overview</span>
-                <h2>把数据运营感放到后台首页最前面</h2>
-                <p>这里优先展示系统规模、热门电影表现和类型热度，让后台不再只是管理表格，而是带有明显的数据产品气质。</p>
+            <section class="surface-panel dashboard-header" v-loading="loading">
+              <div class="dashboard-header__copy">
+                <h2>数据总览</h2>
+                <p>快速查看平台规模、热门内容和审核状态。</p>
               </div>
-              <div class="admin-hero__meta">
-                <div>
+
+              <div class="dashboard-header__meta">
+                <article class="summary-item">
                   <span>当前管理员</span>
                   <strong>{{ userInfo.nickname || userInfo.username }}</strong>
-                </div>
-                <div>
-                  <span>热门样本</span>
-                  <strong class="mono-data">{{ hotMovies.length }}</strong>
-                </div>
+                </article>
+                <article class="summary-item">
+                  <span>上架电影</span>
+                  <strong class="mono-data">{{ stats.active_movie_count || 0 }}</strong>
+                </article>
+                <article class="summary-item">
+                  <span>待审核评论</span>
+                  <strong class="mono-data">{{ stats.pending_comment_count || 0 }}</strong>
+                </article>
               </div>
             </section>
 
             <div class="metric-grid metric-grid--4">
-              <StatsCard title="用户总数" :value="stats.user_count || 0" hint="系统当前活跃账户规模" tone="primary">
+              <StatsCard title="用户总数" :value="stats.user_count || 0" hint="注册账户规模" tone="primary">
                 <template #icon><el-icon><User /></el-icon></template>
               </StatsCard>
-              <StatsCard title="电影总数" :value="stats.movie_count || 0" hint="可参与推荐与管理的内容数量" tone="secondary">
+              <StatsCard title="电影总数" :value="stats.movie_count || 0" hint="内容库规模" tone="secondary">
                 <template #icon><el-icon><Film /></el-icon></template>
               </StatsCard>
-              <StatsCard title="评分总数" :value="stats.rating_count || 0" hint="个性化推荐最重要的信号来源" tone="accent">
+              <StatsCard title="评分总数" :value="stats.rating_count || 0" hint="推荐信号总量" tone="accent">
                 <template #icon><el-icon><Star /></el-icon></template>
               </StatsCard>
-              <StatsCard title="评论总数" :value="stats.comment_count || 0" hint="反映社区互动和审核压力" tone="success">
+              <StatsCard title="评论总数" :value="stats.comment_count || 0" hint="社区互动量" tone="success">
                 <template #icon><el-icon><ChatDotRound /></el-icon></template>
               </StatsCard>
             </div>
 
             <div class="dashboard-grid">
-              <ChartPanel
-                eyebrow="Hot Movie Curve"
-                title="热门电影热度对比"
-                subtitle="用评分人数和浏览量两条指标并列展示，更适合说明热门电影的综合热度。"
-              >
-                <div class="bar-chart">
-                  <article v-for="item in topMovieBars" :key="item.title" class="bar-chart__item">
-                    <div class="bar-chart__copy">
-                      <strong>{{ item.title }}</strong>
-                      <span>{{ item.avg_rating || '暂无' }} 分</span>
-                    </div>
-                    <div class="bar-chart__bars">
-                      <div class="bar-row">
-                        <span>评分人数</span>
-                        <div class="bar-track">
-                          <div class="bar-fill bar-fill--primary" :style="{ width: `${item.ratingPercent}%` }"></div>
-                        </div>
-                        <strong class="mono-data">{{ item.rating_count || 0 }}</strong>
+              <ChartPanel class="dashboard-panel dashboard-panel--hot" title="热门电影热度对比" subtitle="评分人数与浏览次数">
+                <div v-if="topMovieBars.length" class="panel-content">
+                  <div class="bar-chart">
+                    <article v-for="item in topMovieBars" :key="item.title" class="bar-chart__item">
+                      <div class="bar-chart__copy">
+                        <strong>{{ item.title }}</strong>
+                        <span>{{ item.avg_rating || '暂无' }} 分</span>
                       </div>
-                      <div class="bar-row">
-                        <span>浏览次数</span>
-                        <div class="bar-track">
-                          <div class="bar-fill bar-fill--secondary" :style="{ width: `${item.viewPercent}%` }"></div>
+                      <div class="bar-chart__bars">
+                        <div class="bar-row">
+                          <span>评分人数</span>
+                          <div class="bar-track">
+                            <div class="bar-fill bar-fill--primary" :style="{ width: `${item.ratingPercent}%` }"></div>
+                          </div>
+                          <strong class="mono-data">{{ item.rating_count || 0 }}</strong>
                         </div>
-                        <strong class="mono-data">{{ item.view_count || 0 }}</strong>
+                        <div class="bar-row">
+                          <span>浏览次数</span>
+                          <div class="bar-track">
+                            <div class="bar-fill bar-fill--secondary" :style="{ width: `${item.viewPercent}%` }"></div>
+                          </div>
+                          <strong class="mono-data">{{ item.view_count || 0 }}</strong>
+                        </div>
                       </div>
-                    </div>
-                  </article>
+                    </article>
+                  </div>
                 </div>
+                <div v-else class="chart-empty">暂无热门电影数据</div>
               </ChartPanel>
 
-              <ChartPanel
-                eyebrow="Genre Signal"
-                title="热门题材分布"
-                subtitle="根据当前热门电影榜单抽取类型热度，突出系统内容池的类型结构。"
-              >
-                <div class="genre-bars">
-                  <article v-for="item in genreDistribution" :key="item.genre" class="genre-bars__item">
-                    <div class="genre-bars__copy">
-                      <strong>{{ item.genre }}</strong>
-                      <span class="mono-data">{{ item.count }}</span>
-                    </div>
-                    <div class="bar-track">
-                      <div class="bar-fill bar-fill--accent" :style="{ width: `${item.percent}%` }"></div>
-                    </div>
-                  </article>
+              <ChartPanel class="dashboard-panel dashboard-panel--genre" title="热门题材分布" subtitle="近 10 部热门电影题材占比">
+                <div v-if="genreDistribution.length" class="panel-content">
+                  <div class="genre-bars">
+                    <article v-for="item in genreDistribution" :key="item.genre" class="genre-bars__item">
+                      <div class="genre-bars__copy">
+                        <strong>{{ item.genre }}</strong>
+                        <span class="mono-data">{{ item.count }}</span>
+                      </div>
+                      <div class="bar-track">
+                        <div class="bar-fill bar-fill--accent" :style="{ width: `${item.percent}%` }"></div>
+                      </div>
+                    </article>
+                  </div>
+                  <p class="panel-footnote">覆盖 {{ genreDistribution.length }} 个题材</p>
                 </div>
+                <div v-else class="chart-empty">暂无题材分布数据</div>
               </ChartPanel>
             </div>
 
-            <ChartPanel
-              eyebrow="Leaderboard"
-              title="热门电影 TOP 10"
-              subtitle="前三名会被额外强调，方便在答辩展示时说明热门内容与平台热度。"
-            >
-              <LeaderboardList :items="hotMovies" />
-            </ChartPanel>
+            <section class="surface-panel section-shell admin-section admin-section--compact">
+              <div class="admin-page-header admin-page-header--compact">
+                <div class="admin-page-header__copy">
+                  <h2>热门电影 TOP 10</h2>
+                </div>
+              </div>
+              <LeaderboardList v-if="hotMovies.length" :items="hotMovies" />
+              <div v-else class="chart-empty">暂无热门榜单数据</div>
+            </section>
           </template>
 
-          <section v-if="activeMenu === 'movies'" class="surface-panel section-shell">
-            <SectionHeader
-              eyebrow="Movie Management"
-              title="电影管理"
-              subtitle="新增、编辑和上下架操作都会同步影响推荐系统中的可用电影集合。"
-            >
-              <template #action>
-                <div class="toolbar">
-                  <el-input
-                    v-model="movieSearchKeyword"
-                    placeholder="搜索电影名称"
-                    class="toolbar__search"
-                    clearable
-                    @keyup.enter="getMovies"
-                  >
-                    <template #append>
-                      <el-button @click="getMovies">
-                        <el-icon><Search /></el-icon>
-                      </el-button>
-                    </template>
-                  </el-input>
-                  <el-button type="primary" @click="showAddMovieDialog">
-                    <el-icon><Plus /></el-icon>
-                    添加电影
-                  </el-button>
-                </div>
-              </template>
-            </SectionHeader>
+          <section v-if="activeMenu === 'movies'" class="surface-panel section-shell admin-section">
+            <div class="admin-page-header">
+              <div class="admin-page-header__copy">
+                <h2>电影管理</h2>
+                <p>维护电影资料和上下架状态。</p>
+              </div>
+            </div>
 
-            <el-table :data="movies" stripe style="width: 100%" v-loading="tableLoading">
-              <el-table-column prop="movie_id" label="ID" width="100" />
-              <el-table-column prop="title" label="电影名称" min-width="220" />
-              <el-table-column prop="genres" label="类型" min-width="160">
-                <template #default="{ row }">
-                  {{ formatGenres(row.genres) }}
-                </template>
-              </el-table-column>
-              <el-table-column prop="release_date" label="上映年份" width="120" />
-              <el-table-column prop="avg_rating" label="评分" width="100" />
-              <el-table-column prop="status" label="状态" width="110">
-                <template #default="{ row }">
-                  <el-tag :type="row.status === 1 ? 'success' : 'danger'">
-                    {{ row.status === 1 ? '正常' : '下架' }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" width="220" fixed="right">
-                <template #default="{ row }">
-                  <el-button size="small" @click="showEditMovieDialog(row)">编辑</el-button>
-                  <el-button
-                    size="small"
-                    :type="row.status === 1 ? 'warning' : 'success'"
-                    @click="toggleMovieStatus(row)"
-                  >
-                    {{ row.status === 1 ? '下架' : '上架' }}
+            <div class="admin-toolbar">
+              <el-input
+                v-model="movieSearchKeyword"
+                placeholder="搜索电影名称"
+                class="toolbar__search"
+                clearable
+                @keyup.enter="handleMovieSearch"
+              >
+                <template #append>
+                  <el-button @click="handleMovieSearch">
+                    <el-icon><Search /></el-icon>
                   </el-button>
                 </template>
-              </el-table-column>
-            </el-table>
+              </el-input>
+
+              <div class="admin-toolbar__actions">
+                <el-button plain @click="refreshCurrentList">
+                  <el-icon><RefreshRight /></el-icon>
+                  刷新
+                </el-button>
+                <el-button type="primary" @click="showAddMovieDialog">
+                  <el-icon><Plus /></el-icon>
+                  添加电影
+                </el-button>
+              </div>
+            </div>
+
+            <div class="table-wrapper table-wrapper--movies">
+              <el-table :data="movies" class="admin-table" stripe style="width: 100%" table-layout="fixed" v-loading="tableLoading">
+                <el-table-column prop="movie_id" label="ID" width="90" />
+                <el-table-column prop="title" label="电影名称" min-width="210" />
+                <el-table-column prop="genres" label="类型" min-width="170">
+                  <template #default="{ row }">
+                    {{ formatGenres(row.genres) }}
+                  </template>
+                </el-table-column>
+                <el-table-column prop="release_date" label="上映年份" width="110" />
+                <el-table-column prop="avg_rating" label="评分" width="90" />
+                <el-table-column prop="status" label="状态" width="105">
+                  <template #default="{ row }">
+                    <el-tag
+                      class="status-tag"
+                      :class="row.status === 1 ? 'status-tag--primary' : 'status-tag--muted'"
+                      effect="light"
+                    >
+                      {{ row.status === 1 ? '上架中' : '已下架' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="200" fixed="right">
+                  <template #default="{ row }">
+                    <el-button size="small" plain @click="showEditMovieDialog(row)">编辑</el-button>
+                    <el-button
+                      size="small"
+                      :type="row.status === 1 ? 'warning' : 'primary'"
+                      plain
+                      @click="toggleMovieStatus(row)"
+                    >
+                      {{ row.status === 1 ? '下架' : '上架' }}
+                    </el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
 
             <div class="pagination-wrap">
               <el-pagination
@@ -196,63 +215,102 @@
             </div>
           </section>
 
-          <section v-if="activeMenu === 'users'" class="surface-panel section-shell">
-            <SectionHeader
-              eyebrow="User Management"
-              title="用户管理"
-              subtitle="后台需要快速识别角色、状态和注册时间，并支持直接启停账号。"
-            >
-              <template #action>
-                <div class="toolbar">
-                  <el-input
-                    v-model="userSearchKeyword"
-                    placeholder="搜索用户名或昵称"
-                    class="toolbar__search"
-                    clearable
-                    @keyup.enter="getUsers"
-                  >
-                    <template #append>
-                      <el-button @click="getUsers">
-                        <el-icon><Search /></el-icon>
-                      </el-button>
-                    </template>
-                  </el-input>
-                </div>
-              </template>
-            </SectionHeader>
+          <section v-if="activeMenu === 'users'" class="surface-panel section-shell admin-section">
+            <div class="admin-page-header">
+              <div class="admin-page-header__copy">
+                <h2>用户管理</h2>
+                <p>快速筛选角色与状态，直接处理账号启停。</p>
+              </div>
+            </div>
 
-            <el-table :data="users" stripe style="width: 100%" v-loading="tableLoading">
-              <el-table-column prop="user_id" label="ID" width="90" />
-              <el-table-column prop="username" label="用户名" min-width="150" />
-              <el-table-column prop="nickname" label="昵称" min-width="150" />
-              <el-table-column prop="email" label="邮箱" min-width="220" />
-              <el-table-column prop="role" label="角色" width="120">
-                <template #default="{ row }">
-                  <el-tag :type="row.role === 1 ? 'danger' : 'info'">
-                    {{ row.role === 1 ? '管理员' : '普通用户' }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column prop="status" label="状态" width="120">
-                <template #default="{ row }">
-                  <el-tag :type="row.status === 1 ? 'success' : 'danger'">
-                    {{ row.status === 1 ? '正常' : '禁用' }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column prop="create_time" label="注册时间" min-width="180" />
-              <el-table-column label="操作" width="150" fixed="right">
-                <template #default="{ row }">
-                  <el-button
-                    size="small"
-                    :type="row.status === 1 ? 'warning' : 'success'"
-                    @click="toggleUserStatus(row)"
-                  >
-                    {{ row.status === 1 ? '禁用' : '启用' }}
+            <div class="admin-toolbar">
+              <el-input
+                v-model="userSearchKeyword"
+                placeholder="搜索用户名或昵称"
+                class="toolbar__search"
+                clearable
+                @keyup.enter="handleUserSearch"
+              >
+                <template #append>
+                  <el-button @click="handleUserSearch">
+                    <el-icon><Search /></el-icon>
                   </el-button>
                 </template>
-              </el-table-column>
-            </el-table>
+              </el-input>
+
+              <el-select
+                v-model="userRoleFilter"
+                class="toolbar__select"
+                placeholder="筛选角色"
+                @change="handleUserFilterChange"
+              >
+                <el-option label="全部角色" value="all" />
+                <el-option label="管理员" value="1" />
+                <el-option label="普通用户" value="0" />
+              </el-select>
+
+              <el-select
+                v-model="userStatusFilter"
+                class="toolbar__select"
+                placeholder="筛选状态"
+                @change="handleUserFilterChange"
+              >
+                <el-option label="全部状态" value="all" />
+                <el-option label="正常" value="1" />
+                <el-option label="已禁用" value="0" />
+              </el-select>
+
+              <div class="admin-toolbar__actions">
+                <el-button plain @click="refreshCurrentList">
+                  <el-icon><RefreshRight /></el-icon>
+                  刷新
+                </el-button>
+              </div>
+            </div>
+
+            <div class="table-wrapper table-wrapper--users">
+              <el-table :data="users" class="admin-table" stripe style="width: 100%" table-layout="fixed" v-loading="tableLoading">
+                <el-table-column prop="user_id" label="ID" width="80" />
+                <el-table-column prop="username" label="用户名" min-width="130" />
+                <el-table-column prop="nickname" label="昵称" min-width="130" />
+                <el-table-column prop="email" label="邮箱" min-width="210" />
+                <el-table-column prop="role" label="角色" width="110">
+                  <template #default="{ row }">
+                    <el-tag
+                      class="status-tag"
+                      :class="row.role === 1 ? 'status-tag--secondary' : 'status-tag--muted'"
+                      effect="light"
+                    >
+                      {{ row.role === 1 ? '管理员' : '普通用户' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="status" label="状态" width="110">
+                  <template #default="{ row }">
+                    <el-tag
+                      class="status-tag"
+                      :class="row.status === 1 ? 'status-tag--primary' : 'status-tag--muted'"
+                      effect="light"
+                    >
+                      {{ row.status === 1 ? '正常' : '已禁用' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="create_time" label="注册时间" min-width="170" />
+                <el-table-column label="操作" width="130" fixed="right">
+                  <template #default="{ row }">
+                    <el-button
+                      size="small"
+                      :type="row.status === 1 ? 'warning' : 'primary'"
+                      plain
+                      @click="toggleUserStatus(row)"
+                    >
+                      {{ row.status === 1 ? '禁用' : '启用' }}
+                    </el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
 
             <div class="pagination-wrap">
               <el-pagination
@@ -265,74 +323,104 @@
             </div>
           </section>
 
-          <section v-if="activeMenu === 'comments'" class="surface-panel section-shell">
-            <SectionHeader
-              eyebrow="Comment Review"
-              title="评论审核"
-              subtitle="评论现在使用真实三态：待审核、已通过和已隐藏。这里按状态筛选并直接处理。"
-            >
-              <template #action>
-                <div class="toolbar">
-                  <el-select
-                    v-model="commentFilter"
-                    placeholder="筛选评论状态"
-                    style="width: 180px"
-                    @change="handleCommentFilterChange"
-                  >
-                    <el-option label="全部" value="all" />
-                    <el-option label="待审核" value="pending" />
-                    <el-option label="已通过" value="approved" />
-                    <el-option label="已隐藏" value="hidden" />
-                  </el-select>
-                </div>
-              </template>
-            </SectionHeader>
+          <section v-if="activeMenu === 'comments'" class="surface-panel section-shell admin-section">
+            <div class="admin-page-header">
+              <div class="admin-page-header__copy">
+                <h2>评论审核</h2>
+                <p>按状态筛选评论并快速处理。</p>
+              </div>
+            </div>
 
-            <el-table :data="comments" stripe style="width: 100%" v-loading="tableLoading">
-              <el-table-column prop="id" label="ID" width="90" />
-              <el-table-column prop="movie_title" label="电影" min-width="180" />
-              <el-table-column prop="nickname" label="用户" width="140" />
-              <el-table-column prop="content" label="评论内容" min-width="320" />
-              <el-table-column prop="status" label="状态" width="120">
-                <template #default="{ row }">
-                  <el-tag :type="row.status === 1 ? 'success' : row.status === 2 ? 'warning' : 'danger'">
-                    {{ row.status === 1 ? '已通过' : row.status === 2 ? '待审核' : '已隐藏' }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column prop="create_time" label="评论时间" min-width="180" />
-              <el-table-column label="操作" width="240" fixed="right">
-                <template #default="{ row }">
-                  <el-button
-                    v-if="row.status === 2"
-                    size="small"
-                    type="success"
-                    @click="updateCommentStatus(row, 1)"
-                  >
-                    通过
-                  </el-button>
-                  <el-button
-                    v-if="row.status !== 0"
-                    size="small"
-                    type="warning"
-                    @click="updateCommentStatus(row, 0)"
-                  >
-                    隐藏
-                  </el-button>
-                  <el-button
-                    v-else
-                    size="small"
-                    type="success"
-                    @click="updateCommentStatus(row, 1)"
-                  >
-                    显示
-                  </el-button>
-                  <el-button size="small" type="danger" @click="deleteComment(row)">
-                    删除
-                  </el-button>
-                </template>
-              </el-table-column>
-            </el-table>
+            <div class="admin-toolbar">
+              <el-select
+                v-model="commentFilter"
+                class="toolbar__select"
+                placeholder="筛选评论状态"
+                @change="handleCommentFilterChange"
+              >
+                <el-option label="全部" value="all" />
+                <el-option label="待审核" value="pending" />
+                <el-option label="已通过" value="approved" />
+                <el-option label="已隐藏" value="hidden" />
+              </el-select>
+
+              <div class="admin-toolbar__actions">
+                <el-button plain @click="refreshCurrentList">
+                  <el-icon><RefreshRight /></el-icon>
+                  刷新
+                </el-button>
+              </div>
+            </div>
+
+            <div class="table-wrapper table-wrapper--comments">
+              <el-table :data="comments" class="admin-table admin-table--comments" stripe style="width: 100%" table-layout="fixed" v-loading="tableLoading">
+                <el-table-column prop="id" label="ID" width="70" />
+                <el-table-column prop="movie_title" label="电影" width="150" show-overflow-tooltip />
+                <el-table-column prop="nickname" label="用户" width="96" show-overflow-tooltip />
+                <el-table-column prop="content" label="评论内容" min-width="260">
+                  <template #default="{ row }">
+                    <p class="comment-content-cell">{{ row.content || '—' }}</p>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="status" label="状态" width="100">
+                  <template #default="{ row }">
+                    <el-tag
+                      class="status-tag"
+                      :class="
+                        row.status === 1
+                          ? 'status-tag--success'
+                          : row.status === 2
+                            ? 'status-tag--pending'
+                            : 'status-tag--muted'
+                      "
+                      effect="light"
+                    >
+                      {{ row.status === 1 ? '已通过' : row.status === 2 ? '待审核' : '已隐藏' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="create_time" label="评论时间" width="160" />
+                <el-table-column label="操作" width="188">
+                  <template #default="{ row }">
+                    <div class="comment-actions">
+                      <el-button
+                        v-if="row.status === 2"
+                        size="small"
+                        class="comment-action-btn"
+                        type="success"
+                        plain
+                        @click="updateCommentStatus(row, 1)"
+                      >
+                        通过
+                      </el-button>
+                      <el-button
+                        v-if="row.status === 2 || row.status === 1"
+                        size="small"
+                        class="comment-action-btn"
+                        type="warning"
+                        plain
+                        @click="updateCommentStatus(row, 0)"
+                      >
+                        隐藏
+                      </el-button>
+                      <el-button
+                        v-if="row.status === 0"
+                        size="small"
+                        class="comment-action-btn"
+                        type="primary"
+                        plain
+                        @click="updateCommentStatus(row, 1)"
+                      >
+                        恢复
+                      </el-button>
+                      <el-button size="small" class="comment-action-btn" type="danger" plain @click="deleteComment(row)">
+                        删除
+                      </el-button>
+                    </div>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
 
             <div class="pagination-wrap">
               <el-pagination
@@ -400,11 +488,10 @@ export default {
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ChatDotRound, Film, Plus, Search, Star, User } from '@element-plus/icons-vue'
+import { ChatDotRound, DataAnalysis, Film, Plus, RefreshRight, Search, Star, User } from '@element-plus/icons-vue'
 import ChartPanel from '../components/admin/ChartPanel.vue'
 import LeaderboardList from '../components/admin/LeaderboardList.vue'
 import StatsCard from '../components/common/StatsCard.vue'
-import SectionHeader from '../components/common/SectionHeader.vue'
 import AppHeader from '../components/layout/AppHeader.vue'
 import PageContainer from '../components/layout/PageContainer.vue'
 import request from '../utils/request'
@@ -440,6 +527,8 @@ const userPage = ref(1)
 const userPageSize = ref(10)
 const userTotal = ref(0)
 const userSearchKeyword = ref('')
+const userRoleFilter = ref('all')
+const userStatusFilter = ref('all')
 const comments = ref([])
 const commentPage = ref(1)
 const commentPageSize = ref(10)
@@ -447,14 +536,14 @@ const commentTotal = ref(0)
 const commentFilter = ref('all')
 
 const menuItems = [
-  { key: 'dashboard', label: '数据总览', desc: '先看核心规模、热门电影和类型热度' },
-  { key: 'movies', label: '电影管理', desc: '新增、编辑、上下架电影内容' },
-  { key: 'users', label: '用户管理', desc: '控制账号状态与角色信息' },
-  { key: 'comments', label: '评论审核', desc: '按三态审核用户评论内容' }
+  { key: 'dashboard', label: '数据总览', icon: DataAnalysis },
+  { key: 'movies', label: '电影管理', icon: Film },
+  { key: 'users', label: '用户管理', icon: User },
+  { key: 'comments', label: '评论审核', icon: ChatDotRound }
 ]
 
 const topMovieBars = computed(() => {
-  const list = hotMovies.value.slice(0, 5)
+  const list = hotMovies.value.slice(0, 4)
   const maxRatingCount = Math.max(...list.map(item => item.rating_count || 0), 1)
   const maxViewCount = Math.max(...list.map(item => item.view_count || 0), 1)
 
@@ -469,12 +558,16 @@ const genreDistribution = computed(() => {
   const counter = new Map()
   hotMovies.value.forEach(item => {
     if (!item.genres) return
-    item.genres.split('|').forEach(genre => {
-      counter.set(genre, (counter.get(genre) || 0) + 1)
-    })
+    item.genres
+      .split('|')
+      .map(genre => genre.trim())
+      .filter(Boolean)
+      .forEach(genre => {
+        counter.set(genre, (counter.get(genre) || 0) + 1)
+      })
   })
 
-  const sorted = [...counter.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6)
+  const sorted = [...counter.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
   const max = Math.max(...sorted.map(([, count]) => count), 1)
 
   return sorted.map(([genre, count]) => ({
@@ -491,7 +584,11 @@ const formatGenres = genres => {
 
 const handleMenuSelect = key => {
   activeMenu.value = key
-  switch (key) {
+  refreshCurrentList()
+}
+
+const refreshCurrentList = () => {
+  switch (activeMenu.value) {
     case 'dashboard':
       getDashboardStats()
       break
@@ -507,6 +604,11 @@ const handleMenuSelect = key => {
     default:
       break
   }
+}
+
+const handleMovieSearch = () => {
+  moviePage.value = 1
+  getMovies()
 }
 
 const getDashboardStats = async () => {
@@ -621,15 +723,35 @@ const toggleMovieStatus = async row => {
   }
 }
 
+const handleUserSearch = () => {
+  userPage.value = 1
+  getUsers()
+}
+
+const handleUserFilterChange = () => {
+  userPage.value = 1
+  getUsers()
+}
+
 const getUsers = async () => {
   tableLoading.value = true
   try {
+    const params = {
+      page: userPage.value,
+      page_size: userPageSize.value,
+      keyword: userSearchKeyword.value
+    }
+
+    if (userRoleFilter.value !== 'all') {
+      params.role = userRoleFilter.value
+    }
+
+    if (userStatusFilter.value !== 'all') {
+      params.status = userStatusFilter.value
+    }
+
     const res = await request.get('/admin/users', {
-      params: {
-        page: userPage.value,
-        page_size: userPageSize.value,
-        keyword: userSearchKeyword.value
-      }
+      params
     })
 
     if (res.code === 200) {
@@ -778,159 +900,205 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.admin-page,
+.admin-page * {
+  box-sizing: border-box;
+}
+
 .admin-shell {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: 24px;
-  margin-top: 24px;
+  grid-template-columns: 238px minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+  width: 100%;
+  min-width: 0;
 }
 
 .admin-nav {
   display: grid;
   align-content: start;
-  gap: 16px;
-  padding: 24px;
+  gap: 14px;
+  padding: 18px;
   position: sticky;
-  top: 24px;
+  top: 18px;
+  min-width: 0;
 }
 
 .admin-nav__copy {
   display: grid;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.admin-nav__copy span {
-  color: var(--color-secondary);
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  gap: 6px;
 }
 
 .admin-nav__copy h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 22px;
+  color: var(--color-primary-strong);
 }
 
 .admin-nav__copy p {
   margin: 0;
   color: var(--color-text-soft);
-  line-height: 1.7;
+  font-size: 13px;
+  line-height: 1.55;
 }
 
-.nav-item {
+.admin-menu {
   display: grid;
   gap: 6px;
-  padding: 16px 18px;
-  border: 0;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.62);
+}
+
+.admin-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-text-soft);
+  font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.22s ease, background 0.22s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
-.nav-item:hover {
-  transform: translateY(-1px);
-}
-
-.nav-item strong {
+.admin-menu__icon {
   font-size: 16px;
 }
 
-.nav-item span {
-  color: var(--color-text-soft);
-  line-height: 1.6;
+.admin-menu__item:hover {
+  background: rgba(16, 47, 54, 0.05);
+  color: var(--color-primary-strong);
 }
 
-.nav-item--active {
-  background: linear-gradient(135deg, rgba(20, 107, 115, 0.92), rgba(10, 72, 79, 0.9));
-  color: #fff9f2;
-  box-shadow: 0 20px 36px rgba(12, 53, 61, 0.2);
-}
-
-.nav-item--active span {
-  color: rgba(255, 249, 242, 0.82);
+.admin-menu__item--active {
+  background: var(--color-primary-soft);
+  border-color: rgba(22, 107, 117, 0.2);
+  color: var(--color-primary-strong);
 }
 
 .admin-main {
   display: grid;
-  gap: 24px;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
 }
 
-.admin-hero {
+.dashboard-header {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) auto;
-  gap: 24px;
-  padding: 30px;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.95fr);
+  gap: 16px;
+  padding: 22px;
+  width: 100%;
+  min-width: 0;
 }
 
-.admin-hero__copy {
+.dashboard-header__copy {
   display: grid;
+  gap: 8px;
+  align-content: center;
+}
+
+.dashboard-header__copy h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.4vw, 32px);
+  line-height: 1.2;
+  color: var(--color-primary-strong);
+}
+
+.dashboard-header__copy p {
+  margin: 0;
+  color: var(--color-text-soft);
+}
+
+.dashboard-header__meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
-.admin-hero__copy span {
-  color: var(--color-secondary);
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.admin-hero__copy h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 36px;
-  line-height: 1.06;
-}
-
-.admin-hero__copy p {
-  margin: 0;
-  max-width: 56ch;
-  color: var(--color-text-soft);
-  line-height: 1.8;
-}
-
-.admin-hero__meta {
+.summary-item {
   display: grid;
-  gap: 14px;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(16, 47, 54, 0.08);
 }
 
-.admin-hero__meta div {
-  min-width: 180px;
-  padding: 18px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.72);
-}
-
-.admin-hero__meta span {
+.summary-item span {
   color: var(--color-text-faint);
   font-size: 12px;
 }
 
-.admin-hero__meta strong {
-  display: block;
-  margin-top: 10px;
-  font-size: 24px;
+.summary-item strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: var(--color-primary-strong);
 }
 
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-section {
+  padding: 20px;
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-section--compact {
+  padding-top: 18px;
+}
+
+.admin-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.admin-page-header--compact {
+  margin-bottom: 10px;
+}
+
+.admin-page-header__copy {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-page-header__copy h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1.22;
+  color: var(--color-primary-strong);
+}
+
+.admin-page-header__copy p {
+  margin: 0;
+  color: var(--color-text-soft);
+  font-size: 14px;
 }
 
 .bar-chart,
 .genre-bars {
   display: grid;
-  gap: 18px;
+  gap: 12px;
 }
 
 .bar-chart__item,
 .genre-bars__item {
   display: grid;
-  gap: 12px;
+  gap: 8px;
 }
 
 .bar-chart__copy,
@@ -938,30 +1106,30 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
 }
 
 .bar-chart__copy strong,
 .genre-bars__copy strong {
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .bar-chart__copy span,
 .genre-bars__copy span {
   color: var(--color-text-faint);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .bar-chart__bars {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .bar-row {
   display: grid;
-  grid-template-columns: 70px minmax(0, 1fr) auto;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .bar-row span {
@@ -970,7 +1138,7 @@ onMounted(async () => {
 }
 
 .bar-track {
-  height: 10px;
+  height: 8px;
   border-radius: 999px;
   background: rgba(18, 52, 59, 0.08);
   overflow: hidden;
@@ -982,59 +1150,207 @@ onMounted(async () => {
 }
 
 .bar-fill--primary {
-  background: linear-gradient(90deg, rgba(201, 109, 59, 0.95), rgba(169, 72, 29, 0.92));
+  background: linear-gradient(90deg, rgba(22, 107, 117, 0.95), rgba(16, 78, 86, 0.9));
 }
 
 .bar-fill--secondary {
-  background: linear-gradient(90deg, rgba(20, 107, 115, 0.95), rgba(11, 75, 82, 0.9));
+  background: linear-gradient(90deg, rgba(89, 117, 130, 0.9), rgba(58, 89, 101, 0.88));
 }
 
 .bar-fill--accent {
-  background: linear-gradient(90deg, rgba(242, 184, 75, 0.95), rgba(201, 109, 59, 0.9));
+  background: linear-gradient(90deg, rgba(207, 124, 52, 0.95), rgba(178, 92, 32, 0.9));
 }
 
-.toolbar {
+.chart-empty {
+  padding: 18px;
+  border-radius: 12px;
+  background: rgba(248, 251, 252, 0.8);
+  color: var(--color-text-faint);
+  font-size: 13px;
+}
+
+.admin-toolbar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  width: 100%;
+  min-width: 0;
 }
 
 .toolbar__search {
-  width: 320px;
+  width: min(360px, 100%);
+  min-width: 0;
+}
+
+.toolbar__select {
+  width: 142px;
+  min-width: 0;
+}
+
+.admin-toolbar__actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-wrapper {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.table-wrapper--movies :deep(.el-table) {
+  min-width: 940px;
+}
+
+.table-wrapper--users :deep(.el-table) {
+  min-width: 920px;
+}
+
+.table-wrapper--comments :deep(.el-table) {
+  min-width: 1080px;
+}
+
+.admin-table {
+  --el-table-border-color: rgba(16, 47, 54, 0.08);
+  --el-table-header-bg-color: rgba(245, 248, 250, 0.88);
+  --el-table-row-hover-bg-color: rgba(22, 107, 117, 0.05);
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-table :deep(.el-table__cell) {
+  padding-top: 9px;
+  padding-bottom: 9px;
+  min-width: 0;
+}
+
+.admin-table :deep(.el-table__header .cell) {
+  font-weight: 700;
+  color: var(--color-primary-strong);
+}
+
+.admin-table :deep(.cell) {
+  min-width: 0;
+}
+
+.admin-table :deep(.el-button + .el-button) {
+  margin-left: 6px;
+}
+
+.comment-content-cell {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+  line-height: 1.45;
+}
+
+:deep(.status-tag) {
+  border: 0;
+  border-radius: 999px;
+  font-weight: 600;
+  min-height: 24px;
+  padding: 0 10px;
+}
+
+:deep(.status-tag--primary) {
+  color: var(--color-primary);
+  background: rgba(22, 107, 117, 0.12);
+}
+
+:deep(.status-tag--secondary) {
+  color: #436876;
+  background: rgba(58, 89, 101, 0.14);
+}
+
+:deep(.status-tag--success) {
+  color: var(--color-success);
+  background: rgba(47, 143, 91, 0.14);
+}
+
+:deep(.status-tag--pending) {
+  color: var(--color-warning);
+  background: rgba(204, 122, 0, 0.16);
+}
+
+:deep(.status-tag--muted) {
+  color: #6b7787;
+  background: rgba(95, 109, 125, 0.16);
 }
 
 .pagination-wrap {
   display: flex;
   justify-content: center;
-  margin-top: 28px;
+  margin-top: 16px;
 }
 
-@media (max-width: 1280px) {
-  .admin-shell,
-  .dashboard-grid {
+@media (max-width: 1180px) {
+  .admin-shell {
     grid-template-columns: 1fr;
   }
 
   .admin-nav {
     position: static;
   }
+
+  .admin-menu {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
-@media (max-width: 900px) {
-  .admin-hero {
+@media (max-width: 1080px) {
+  .dashboard-header {
     grid-template-columns: 1fr;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-header__meta {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .table-wrapper--movies :deep(.el-table),
+  .table-wrapper--users :deep(.el-table),
+  .table-wrapper--comments :deep(.el-table) {
+    min-width: 1000px;
   }
 }
 
 @media (max-width: 767px) {
-  .toolbar {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: flex-start;
+  .admin-menu {
+    grid-template-columns: 1fr 1fr;
   }
 
-  .toolbar__search {
+  .dashboard-header__meta {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-page-header__copy h2 {
+    font-size: 24px;
+  }
+
+  .toolbar__search,
+  .toolbar__select {
     width: 100%;
+  }
+
+  .admin-toolbar__actions {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .admin-toolbar__actions .el-button {
+    flex: 1;
   }
 }
 </style>

@@ -50,15 +50,21 @@ def get_admin_stats():
         cursor.execute("SELECT COUNT(*) AS count FROM movie")
         movie_count = cursor.fetchone()["count"]
 
+        cursor.execute("SELECT COUNT(*) AS count FROM movie WHERE status = 1")
+        active_movie_count = cursor.fetchone()["count"]
+
         cursor.execute("SELECT COUNT(*) AS count FROM user_rating")
         rating_count = cursor.fetchone()["count"]
 
         cursor.execute("SELECT COUNT(*) AS count FROM movie_comment")
         comment_count = cursor.fetchone()["count"]
 
+        cursor.execute("SELECT COUNT(*) AS count FROM movie_comment WHERE status = 2")
+        pending_comment_count = cursor.fetchone()["count"]
+
         cursor.execute(
             """
-            SELECT movie_id, title, avg_rating, rating_count, view_count
+            SELECT movie_id, title, genres, avg_rating, rating_count, view_count
             FROM movie
             WHERE status = 1
             ORDER BY rating_count DESC, avg_rating DESC
@@ -77,8 +83,10 @@ def get_admin_stats():
                     "stats": {
                         "user_count": user_count,
                         "movie_count": movie_count,
+                        "active_movie_count": active_movie_count,
                         "rating_count": rating_count,
                         "comment_count": comment_count,
+                        "pending_comment_count": pending_comment_count,
                     },
                     "hot_movies": hot_movies,
                 },
@@ -271,6 +279,8 @@ def admin_get_users():
     page = int(request.args.get("page", 1))
     page_size = int(request.args.get("page_size", 10))
     keyword = request.args.get("keyword", "")
+    role_filter = request.args.get("role", "all")
+    status_filter = request.args.get("status", "all")
 
     offset = (page - 1) * page_size
     conn = get_db_connection()
@@ -279,8 +289,14 @@ def admin_get_users():
         where_clauses = []
         params = []
         if keyword:
-            where_clauses.append("username LIKE %s OR nickname LIKE %s")
+            where_clauses.append("(username LIKE %s OR nickname LIKE %s)")
             params.extend([f"%{keyword}%", f"%{keyword}%"])
+        if role_filter in {"0", "1"}:
+            where_clauses.append("role = %s")
+            params.append(int(role_filter))
+        if status_filter in {"0", "1"}:
+            where_clauses.append("status = %s")
+            params.append(int(status_filter))
 
         where_sql = " AND ".join(where_clauses) if where_clauses else "1=1"
 

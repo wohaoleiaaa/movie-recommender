@@ -38,34 +38,35 @@ const genreText = genres => {
 <style scoped>
 .leaderboard {
   display: grid;
-  gap: 14px;
+  gap: 10px;
 }
 
 .leaderboard-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  padding: 18px 20px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.68);
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(16, 47, 54, 0.06);
 }
 
 .leaderboard-item--top {
-  background: linear-gradient(135deg, rgba(255, 247, 233, 0.96), rgba(255, 255, 255, 0.88));
-  border: 1px solid rgba(242, 184, 75, 0.24);
+  background: linear-gradient(135deg, rgba(235, 247, 249, 0.96), rgba(255, 255, 255, 0.9));
+  border: 1px solid rgba(22, 107, 117, 0.18);
 }
 
 .leaderboard-rank {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
-  background: rgba(20, 107, 115, 0.12);
+  background: rgba(22, 107, 117, 0.14);
   color: var(--color-secondary);
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -77,23 +78,26 @@ const genreText = genres => {
 
 .leaderboard-copy {
   display: grid;
-  gap: 6px;
+  gap: 3px;
 }
 
 .leaderboard-copy h4 {
-  font-size: 17px;
+  font-size: 15px;
 }
 
 .leaderboard-copy p {
   color: var(--color-text-soft);
+  font-size: 13px;
 }
 
 .leaderboard-metrics {
-  display: grid;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   justify-items: end;
-  gap: 6px;
+  gap: 6px 10px;
   color: var(--color-text-faint);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 @media (max-width: 767px) {

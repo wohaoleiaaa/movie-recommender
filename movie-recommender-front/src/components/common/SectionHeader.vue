@@ -52,9 +52,11 @@ defineProps({
 
 .copy h3 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(20px, 1.8vw, 28px);
-  line-height: 1.15;
+  font-family: var(--font-base);
+  font-size: clamp(18px, 1.45vw, 24px);
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--color-primary-strong);
 }
 
 .copy p {

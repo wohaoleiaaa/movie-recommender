@@ -12,14 +12,16 @@
       </div>
       <p>{{ genreText }}</p>
 
-      <div v-if="type === 'rating'" class="rating-row">
+      <div v-if="type === 'rating'" class="meta-row">
         <span>我的评分</span>
         <el-rate :model-value="Number(item.rating)" :max="10" allow-half disabled />
         <strong>{{ item.rating }}</strong>
       </div>
-      <div v-else class="history-note">
-        最近浏览会继续影响系统对你短期兴趣的判断。
+      <div v-else-if="type === 'favorite'" class="meta-row">
+        <span>收藏状态</span>
+        <strong>已收藏</strong>
       </div>
+      <div v-else class="history-note">最近浏览</div>
     </div>
   </article>
 </template>
@@ -55,18 +57,18 @@ const genreText = computed(() => {
 <style scoped>
 .media-item {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  gap: 14px;
-  padding: 14px;
-  border-radius: 14px;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.76);
   border: 1px solid rgba(255, 255, 255, 0.8);
   cursor: pointer;
 }
 
 .media-poster {
-  aspect-ratio: 0.7;
-  border-radius: 12px;
+  aspect-ratio: 0.68;
+  border-radius: 10px;
   overflow: hidden;
   background: linear-gradient(135deg, rgba(20, 107, 115, 0.2), rgba(20, 107, 115, 0.78));
 }
@@ -87,23 +89,25 @@ const genreText = computed(() => {
   place-items: center;
   color: rgba(255, 255, 255, 0.82);
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 20px;
 }
 
 .media-copy {
   display: grid;
-  gap: 10px;
+  gap: 6px;
 }
 
 .media-copy__head {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
+  align-items: flex-start;
+  gap: 10px;
 }
 
 .media-copy__head h4 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
+  line-height: 1.35;
 }
 
 .media-copy__head span {
@@ -116,37 +120,31 @@ const genreText = computed(() => {
 .history-note {
   margin: 0;
   color: var(--color-text-soft);
-  line-height: 1.6;
-}
-
-.rating-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.rating-row span {
-  color: var(--color-text-faint);
+  line-height: 1.45;
   font-size: 13px;
 }
 
-.rating-row strong {
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.meta-row span {
+  color: var(--color-text-faint);
+  font-size: 12px;
+}
+
+.meta-row strong {
   color: var(--color-primary-strong);
-  font-size: 18px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 @media (max-width: 767px) {
   .media-item {
-    grid-template-columns: 1fr;
-  }
-
-  .media-poster {
-    max-height: 220px;
-  }
-
-  .media-copy__head {
-    flex-direction: column;
+    grid-template-columns: 72px minmax(0, 1fr);
   }
 }
 </style>

@@ -1,20 +1,19 @@
 <template>
   <section class="preference-insight surface-panel">
     <div class="copy">
-      <span class="eyebrow">兴趣画像</span>
-      <h3>系统正在形成你的观影口味轮廓</h3>
+      <h3>你的喜好</h3>
       <p>{{ summary }}</p>
     </div>
 
     <div class="insight-grid">
       <div class="insight-card">
-        <span>核心题材</span>
+        <span>偏好标签</span>
         <div class="pill-row">
           <span v-for="tag in topGenres" :key="tag" class="insight-pill">{{ tag }}</span>
         </div>
       </div>
       <div class="insight-card">
-        <span>互动状态</span>
+        <span>当前状态</span>
         <strong>{{ activityLevel }}</strong>
         <p>{{ activityHint }}</p>
       </div>
@@ -47,32 +46,28 @@ defineProps({
 <style scoped>
 .preference-insight {
   display: grid;
-  gap: 18px;
-  padding: 22px;
+  gap: 12px;
+  padding: 16px 18px;
 }
 
 .copy {
   display: grid;
-  gap: 10px;
-}
-
-.eyebrow {
-  color: var(--color-primary);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  font-weight: 600;
+  gap: 6px;
 }
 
 .copy h3 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 26px;
+  font-family: var(--font-base);
+  font-size: clamp(18px, 1.45vw, 24px);
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--color-primary-strong);
 }
 
 .copy p {
   margin: 0;
   color: var(--color-text-soft);
-  line-height: 1.7;
+  line-height: 1.5;
 }
 
 .insight-grid {
@@ -83,9 +78,9 @@ defineProps({
 
 .insight-card {
   display: grid;
-  gap: 10px;
-  padding: 16px;
-  border-radius: 14px;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.84);
 }
@@ -93,16 +88,18 @@ defineProps({
 .insight-card span {
   color: var(--color-text-faint);
   font-size: 12px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
 }
 
 .insight-card strong {
-  font-size: 24px;
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .insight-card p {
   margin: 0;
   color: var(--color-text-soft);
+  line-height: 1.5;
 }
 
 .insight-pill {

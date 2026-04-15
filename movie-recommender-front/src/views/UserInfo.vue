@@ -5,7 +5,7 @@
         :user="userInfo"
         active-path="/user-info"
         title="电影推荐"
-        subtitle="我的画像"
+        subtitle="我的"
         @logout="handleLogout"
       />
 
@@ -17,12 +17,7 @@
             :tags="profileTags"
             @edit="showEditDialog"
           />
-
-          <section class="surface-panel section-shell profile-hint">
-            <h4>让推荐更懂你</h4>
-            <p>每次评分、收藏和浏览都会更新你的画像。评分信号权重最高，建议优先给看过的电影打分。</p>
-            <el-button plain @click="router.push('/recommend')">去看推荐页</el-button>
-          </section>
+          <el-button class="profile-quick-link" plain @click="router.push('/recommend')">去推荐页</el-button>
         </aside>
 
         <main class="profile-main">
@@ -34,34 +29,26 @@
           />
 
           <section class="surface-panel section-shell">
-            <SectionHeader
-              eyebrow="行为概览"
-              title="这些行为正在塑造你的推荐结果"
-              subtitle="评分用于建立稳定口味，收藏用于确认强偏好，浏览用于补充短期兴趣。"
-            />
+            <SectionHeader title="行为概览" />
 
             <div class="stats-grid">
-              <StatsCard title="评分" :value="stats.rating_count || 0" hint="影响推荐权重最高" tone="primary">
-                <template #icon>Rate</template>
+              <StatsCard title="评分" :value="stats.rating_count || 0" hint="帮助系统判断你的长期口味" tone="primary">
+                <template #icon>评分</template>
               </StatsCard>
-              <StatsCard title="收藏" :value="stats.favorite_count || 0" hint="明确表达强兴趣" tone="secondary">
-                <template #icon>Fav</template>
+              <StatsCard title="收藏" :value="stats.favorite_count || 0" hint="代表你明确喜欢的内容" tone="secondary">
+                <template #icon>收藏</template>
               </StatsCard>
-              <StatsCard title="评论" :value="stats.comment_count || 0" hint="补充你的主观评价" tone="accent">
-                <template #icon>Talk</template>
+              <StatsCard title="评论" :value="stats.comment_count || 0" hint="补充你的主观反馈" tone="accent">
+                <template #icon>评论</template>
               </StatsCard>
-              <StatsCard title="浏览" :value="stats.history_count || 0" hint="反映近期关注方向" tone="success">
-                <template #icon>View</template>
+              <StatsCard title="浏览" :value="stats.history_count || 0" hint="反映你最近关注的方向" tone="success">
+                <template #icon>浏览</template>
               </StatsCard>
             </div>
           </section>
 
           <section class="surface-panel section-shell">
-            <SectionHeader
-              eyebrow="行为记录"
-              title="评分、收藏与浏览历史"
-              subtitle="你在这里的每一次操作，都会持续影响推荐结果。"
-            />
+            <SectionHeader title="我的记录" />
 
             <el-tabs v-model="activeTab" @tab-change="handleTabChange">
               <el-tab-pane label="评分记录" name="ratings">
@@ -77,7 +64,7 @@
                 </div>
                 <EmptyState
                   v-else
-                  mark="10"
+                  mark="评"
                   title="还没有评分记录"
                   description="给几部看过的电影打分，系统就能更快锁定你的口味。"
                   action-text="去首页评分"
@@ -95,29 +82,29 @@
               </el-tab-pane>
 
               <el-tab-pane label="收藏电影" name="favorites">
-                <div v-if="favorites.length" class="movie-grid">
-                  <MovieCard
-                    v-for="movie in favorites"
-                    :key="`favorite-${movie.movie_id}`"
-                    :movie="movie"
-                    badge="收藏"
-                    reason="长期偏好"
-                    @select="goToMovie(movie.movie_id)"
+                <div v-if="favorites.length" class="list-stack">
+                  <MediaListItem
+                    v-for="item in favorites"
+                    :key="`favorite-${item.movie_id}`"
+                    :item="item"
+                    type="favorite"
+                    :meta-time="formatTime(item.favorite_time)"
+                    @select="goToMovie(item.movie_id)"
                   />
                 </div>
                 <EmptyState
                   v-else
-                  mark="Fav"
+                  mark="藏"
                   title="还没有收藏电影"
                   description="收藏会告诉系统哪些电影是你明确偏好的内容。"
                   action-text="去首页挑电影"
                   @action="router.push('/home')"
                 />
-                <div v-if="favoriteTotal > 8" class="pagination-wrap">
+                <div v-if="favoriteTotal > 10" class="pagination-wrap">
                   <el-pagination
                     v-model:current-page="favoritePage"
                     :total="favoriteTotal"
-                    :page-size="8"
+                    :page-size="10"
                     layout="prev, pager, next"
                     @current-change="handleFavoritePageChange"
                   />
@@ -137,7 +124,7 @@
                 </div>
                 <EmptyState
                   v-else
-                  mark="Log"
+                  mark="览"
                   title="暂无浏览历史"
                   description="浏览轨迹会帮助系统识别你最近在关注哪些题材。"
                   action-text="去首页浏览"
@@ -192,7 +179,6 @@ import PageContainer from '../components/layout/PageContainer.vue'
 import EmptyState from '../components/common/EmptyState.vue'
 import SectionHeader from '../components/common/SectionHeader.vue'
 import StatsCard from '../components/common/StatsCard.vue'
-import MovieCard from '../components/movie/MovieCard.vue'
 import MediaListItem from '../components/profile/MediaListItem.vue'
 import PreferenceInsight from '../components/profile/PreferenceInsight.vue'
 import ProfileSummary from '../components/profile/ProfileSummary.vue'
@@ -246,7 +232,7 @@ const topGenres = computed(() => {
     .slice(0, 4)
     .map(([genre]) => genre)
 
-  return sorted.length ? sorted : ['待建立画像']
+  return sorted.length ? sorted : ['待建立偏好']
 })
 
 const signalTotal = computed(
@@ -254,24 +240,24 @@ const signalTotal = computed(
 )
 
 const activityLevel = computed(() => {
-  if (signalTotal.value >= 25) return '画像稳定'
-  if (signalTotal.value >= 10) return '画像成型中'
-  return '画像待补充'
+  if (signalTotal.value >= 25) return '偏好稳定'
+  if (signalTotal.value >= 10) return '偏好成型中'
+  return '偏好待补充'
 })
 
 const activityHint = computed(() => {
-  if (signalTotal.value >= 25) return '系统已经掌握了较稳定的偏好特征，推荐结果会更贴近你的口味。'
-  if (signalTotal.value >= 10) return '系统正在学习你的偏好，继续评分和收藏会明显提升推荐命中率。'
-  return '当前行为样本较少，建议先浏览并给看过的电影评分。'
+  if (signalTotal.value >= 25) return '推荐会更贴近你的口味。'
+  if (signalTotal.value >= 10) return '继续评分和收藏，会让推荐更准确。'
+  return '先评分和收藏几部电影，推荐会更快稳定。'
 })
 
 const preferenceSummary = computed(() => {
-  const genres = topGenres.value.filter(item => item !== '待建立画像')
+  const genres = topGenres.value.filter(item => item !== '待建立偏好')
   if (!genres.length) {
-    return '你还在偏好积累阶段。系统目前会结合热门内容和基础相似度提供推荐。'
+    return '你的偏好还在建立中，先从评分和收藏开始。'
   }
 
-  return `你最近的高频兴趣集中在 ${genres.join('、')} 等题材。继续评分和收藏可以让推荐更精准。`
+  return `你最近更关注 ${genres.join('、')} 等题材。`
 })
 
 const profileTags = computed(() => {
@@ -280,7 +266,7 @@ const profileTags = computed(() => {
 
   if ((stats.value.rating_count || 0) >= 5) tags.push('评分反馈积极')
   if ((stats.value.favorite_count || 0) >= 3) tags.push('收藏偏好明确')
-  if (topGenres.value[0] && topGenres.value[0] !== '待建立画像') tags.push(`偏好 ${topGenres.value[0]}`)
+  if (topGenres.value[0] && topGenres.value[0] !== '待建立偏好') tags.push(`偏好 ${topGenres.value[0]}`)
 
   return tags
 })
@@ -318,7 +304,7 @@ const getFavorites = async () => {
   const res = await request.get('/interact/favorites', {
     params: {
       page: favoritePage.value,
-      page_size: 8
+      page_size: 10
     }
   })
   if (res.code === 200) {
@@ -429,55 +415,74 @@ onMounted(async () => {
 <style scoped>
 .profile-layout {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
-  gap: 18px;
-  margin-top: 18px;
+  grid-template-columns: 288px minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 16px;
 }
 
 .profile-sidebar,
 .profile-main {
   display: grid;
-  gap: 18px;
+  gap: 14px;
   align-content: start;
 }
 
-.profile-hint {
-  display: grid;
-  gap: 10px;
-}
-
-.profile-hint h4 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.profile-hint p {
-  margin: 0;
-  color: var(--color-text-soft);
-  line-height: 1.6;
+.profile-quick-link {
+  justify-self: stretch;
 }
 
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
+}
+
+.stats-grid :deep(.stats-card) {
+  padding: 14px;
+  border-radius: 12px;
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.stats-grid :deep(.stats-card__icon) {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.stats-grid :deep(.stats-card__copy) {
+  gap: 2px;
+}
+
+.stats-grid :deep(.stats-card__copy strong) {
+  font-size: 22px;
 }
 
 .list-stack {
   display: grid;
-  gap: 12px;
+  gap: 8px;
 }
 
-.movie-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+.profile-main :deep(.el-tabs__header) {
+  margin-bottom: 10px;
+}
+
+.profile-main :deep(.el-tabs__item) {
+  height: 36px;
+  line-height: 36px;
+  padding: 0 14px;
+  font-weight: 600;
+}
+
+.profile-main :deep(.el-tabs__item.is-active) {
+  color: var(--color-primary-strong);
 }
 
 .pagination-wrap {
   display: flex;
   justify-content: center;
-  margin-top: 20px;
+  margin-top: 16px;
 }
 
 .field-note {
@@ -491,21 +496,15 @@ onMounted(async () => {
   .profile-layout {
     grid-template-columns: 1fr;
   }
-
-  .movie-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 920px) {
-  .movie-grid,
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 640px) {
-  .movie-grid,
   .stats-grid {
     grid-template-columns: 1fr;
   }

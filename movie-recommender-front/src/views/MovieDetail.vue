@@ -4,7 +4,7 @@
       <AppHeader
         :user="userInfo"
         active-path=""
-        title="Movie Recommender"
+        title="电影推荐"
         subtitle="电影详情"
         @logout="handleLogout"
       />
@@ -27,7 +27,6 @@
             </div>
 
             <div class="detail-copy">
-              <span class="detail-copy__eyebrow">Movie Profile</span>
               <h1>{{ movie.title }}</h1>
               <p class="detail-copy__genres">{{ formatGenres(movie.genres) }}</p>
 
@@ -95,20 +94,12 @@
         </section>
 
         <section class="surface-panel section-shell">
-          <SectionHeader
-            eyebrow="Synopsis"
-            title="剧情简介"
-            subtitle="详情页继续承担内容展示和交互转化，不只是一张静态信息卡。"
-          />
+          <SectionHeader title="剧情简介" />
           <p class="description">{{ movie.description || '暂无剧情简介。' }}</p>
         </section>
 
         <section class="surface-panel section-shell">
-          <SectionHeader
-            eyebrow="Similar Movies"
-            title="相关电影"
-            subtitle="相似电影卡片沿用统一视觉体系，海报缺失时也会有一致的占位展示。"
-          />
+          <SectionHeader title="相关电影" />
 
           <div v-if="similarMovies.length" class="movie-grid">
             <MovieCard
@@ -125,7 +116,6 @@
 
         <section class="surface-panel section-shell">
           <SectionHeader
-            eyebrow="Comments"
             :title="`用户评论 (${commentTotal})`"
             subtitle="新评论会先进入待审核状态，审核通过后才会出现在公开评论区。"
           />
@@ -146,7 +136,7 @@
             <article v-for="comment in comments" :key="comment.id" class="comment-item">
               <div class="comment-item__head">
                 <div class="comment-user">
-                  <el-avatar :size="40">{{ comment.nickname?.charAt(0) || 'U' }}</el-avatar>
+                  <el-avatar :size="40">{{ comment.nickname?.charAt(0) || '匿' }}</el-avatar>
                   <div>
                     <strong>{{ comment.nickname || '匿名用户' }}</strong>
                     <span>{{ comment.create_time }}</span>

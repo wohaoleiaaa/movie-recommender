@@ -18,6 +18,7 @@ def get_movie_list():
     page_size = int(request.args.get("page_size", 20))
     keyword = request.args.get("keyword", "")
     genre = request.args.get("genre", "")
+    sort = request.args.get("sort", "")
 
     offset = (page - 1) * page_size
     conn = get_db_connection()
@@ -34,6 +35,11 @@ def get_movie_list():
             params.append(f"%{genre}%")
 
         where_sql = " AND ".join(where_clauses)
+        order_sql = "movie_id"
+        if sort == "latest":
+            order_sql = "create_time DESC, movie_id DESC"
+        elif sort == "hot":
+            order_sql = "rating_count DESC, avg_rating DESC, movie_id DESC"
 
         cursor.execute(f"SELECT COUNT(*) AS total FROM movie WHERE {where_sql}", params)
         total = cursor.fetchone()["total"]
@@ -44,7 +50,7 @@ def get_movie_list():
                    poster_url, avg_rating, rating_count, view_count, favorite_count
             FROM movie
             WHERE {where_sql}
-            ORDER BY movie_id
+            ORDER BY {order_sql}
             LIMIT %s OFFSET %s
             """,
             params + [page_size, offset],

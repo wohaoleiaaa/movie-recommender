@@ -195,6 +195,11 @@ const contentShowFull = ref(false)
 const stats = ref({})
 const currentHour = ref(new Date().getHours())
 let hourTimer = null
+const HERO_BATCH_SIZE = 5
+const CONTENT_BATCH_SIZE = 12
+const HOT_POOL_SIZE = 60
+const LATEST_POOL_SIZE = 60
+const FOR_YOU_POOL_SIZE = 60
 
 const userSignalCount = computed(
   () => (stats.value.rating_count || 0) + (stats.value.favorite_count || 0) + (stats.value.history_count || 0)
@@ -203,21 +208,21 @@ const userSignalCount = computed(
 const heroMetrics = computed(() => [
   { value: recommendPreview.value.length || 0, label: '个性推荐候选' },
   { value: hotMovies.value.length || 0, label: '热门电影' },
-  { value: userSignalCount.value || 0, label: '画像信号' }
+  { value: userSignalCount.value || 0, label: '偏好信号' }
 ])
 
 const heroBatchSource = computed(() => {
-  if (recommendPreview.value.length >= 5) return recommendPreview.value
+  if (recommendPreview.value.length >= HERO_BATCH_SIZE) return recommendPreview.value
   return hotMovies.value
 })
 
-const canRefreshHeroBatch = computed(() => heroBatchSource.value.length > 5)
+const canRefreshHeroBatch = computed(() => heroBatchSource.value.length > HERO_BATCH_SIZE)
 
 const forYouMovies = computed(() => {
   if (!recommendPreview.value.length) return []
 
   const heroIds = new Set(heroBatchMovies.value.map(item => item.movie_id))
-  return recommendPreview.value.filter(item => !heroIds.has(item.movie_id)).slice(0, 6)
+  return recommendPreview.value.filter(item => !heroIds.has(item.movie_id))
 })
 
 const contentTabs = [
@@ -289,7 +294,7 @@ const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
 }
 
-const pickRandomBatch = (source, size = 5) => {
+const pickRandomBatch = (source, size = HERO_BATCH_SIZE) => {
   if (!source.length) return []
 
   const cloned = [...source]
@@ -299,6 +304,25 @@ const pickRandomBatch = (source, size = 5) => {
     selected.push(cloned.splice(index, 1)[0])
   }
   return selected
+}
+
+const isSameBatch = (nextBatch, prevBatch) => {
+  if (!nextBatch.length || !prevBatch.length || nextBatch.length !== prevBatch.length) return false
+  const nextIds = nextBatch.map(item => item.movie_id).sort((a, b) => a - b)
+  const prevIds = prevBatch.map(item => item.movie_id).sort((a, b) => a - b)
+  return nextIds.every((id, index) => id === prevIds[index])
+}
+
+const pickDifferentBatch = (source, size, prevBatch) => {
+  if (!prevBatch.length) return pickRandomBatch(source, size)
+
+  let batch = pickRandomBatch(source, size)
+  let tries = 0
+  while (tries < 5 && isSameBatch(batch, prevBatch)) {
+    batch = pickRandomBatch(source, size)
+    tries += 1
+  }
+  return batch
 }
 
 const refreshHeroBatch = () => {
@@ -313,22 +337,22 @@ const refreshContentBatch = () => {
     return
   }
 
-  if (source.length <= 12) {
+  if (source.length <= CONTENT_BATCH_SIZE) {
     contentBatchMovies.value = [...source]
     return
   }
 
-  contentBatchMovies.value = pickRandomBatch(source, 12)
+  contentBatchMovies.value = pickDifferentBatch(source, CONTENT_BATCH_SIZE, contentBatchMovies.value)
 }
 
 const handleContentRefresh = async () => {
-  if (activeContentTab.value === 'hot') {
+  if (activeContentTab.value === 'hot' && hotMovies.value.length <= CONTENT_BATCH_SIZE) {
     await getHotMovies()
   }
-  if (activeContentTab.value === 'latest') {
+  if (activeContentTab.value === 'latest' && newMovies.value.length <= CONTENT_BATCH_SIZE) {
     await getNewMovies()
   }
-  if (activeContentTab.value === 'forYou') {
+  if (activeContentTab.value === 'forYou' && forYouMovies.value.length <= CONTENT_BATCH_SIZE) {
     await getRecommendPreview()
   }
   refreshContentBatch()
@@ -351,7 +375,7 @@ const handleContentDetail = async () => {
 
 const getHotMovies = async () => {
   const res = await request.get('/recommend/hot', {
-    params: { top_n: 12 }
+    params: { top_n: HOT_POOL_SIZE }
   })
   if (res.code === 200) {
     hotMovies.value = res.data || []
@@ -360,7 +384,7 @@ const getHotMovies = async () => {
 
 const getNewMovies = async () => {
   const res = await request.get('/movie/list', {
-    params: { page: 1, page_size: 12 }
+    params: { page: 1, page_size: LATEST_POOL_SIZE, sort: 'latest' }
   })
   if (res.code === 200) {
     newMovies.value = res.data.list || []
@@ -370,7 +394,7 @@ const getNewMovies = async () => {
 const getRecommendPreview = async () => {
   try {
     const res = await request.get('/recommend/hybrid', {
-      params: { top_n: 20 }
+      params: { top_n: FOR_YOU_POOL_SIZE }
     })
     if (res.code === 200) {
       recommendPreview.value = res.data || []
@@ -681,8 +705,8 @@ watch(activeContentTab, () => {
   min-height: 42px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.7);
-  color: var(--color-text-soft);
-  font-weight: 600;
+  color: rgba(22, 107, 117, 0.78);
+  font-weight: 800;
   cursor: pointer;
   transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
@@ -695,6 +719,7 @@ watch(activeContentTab, () => {
 .content-tabbar__item--active {
   background: linear-gradient(135deg, rgba(22, 107, 117, 0.16), rgba(255, 255, 255, 0.9));
   color: var(--color-primary-strong);
+  font-weight: 800;
 }
 
 .unified-content-panel {
@@ -707,6 +732,10 @@ watch(activeContentTab, () => {
 
 .unified-content-panel :deep(.copy) {
   gap: 0;
+}
+
+.unified-content-panel :deep(.copy h3) {
+  font-weight: 700;
 }
 
 .content-actions {

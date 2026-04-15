@@ -17,67 +17,53 @@
           :history-count="stats.history_count || 0"
         />
 
-        <section class="surface-panel section-shell">
-          <SectionHeader
-            eyebrow="推荐方式"
-            title="切换推荐视角"
-            subtitle="默认使用混合推荐。你也可以切换为内容相似、相似用户或潜在因子，查看不同推荐结果。"
-          />
-
-          <div class="strategy-toolbar">
-            <div class="strategy-pills" role="tablist" aria-label="recommend strategy">
-              <button
-                v-for="item in strategyOptions"
-                :key="item.key"
-                type="button"
-                class="strategy-pill"
-                :class="{ 'strategy-pill--active': activeTab === item.key }"
-                @click="handleTabChange(item.key)"
-              >
-                <strong>{{ item.label }}</strong>
-                <span>{{ item.tagline }}</span>
-              </button>
-            </div>
-
-            <aside class="strategy-note">
-              <span>当前策略</span>
-              <strong>{{ currentStrategy.strategyLabel }}</strong>
-              <p>{{ currentStrategy.strategyHint }}</p>
-            </aside>
-          </div>
+        <section class="page-section content-tabbar surface-panel">
+          <button
+            v-for="item in strategyOptions"
+            :key="item.key"
+            type="button"
+            class="content-tabbar__item"
+            :class="{ 'content-tabbar__item--active': activeTab === item.key }"
+            @click="handleTabChange(item.key)"
+          >
+            {{ item.label }}
+          </button>
         </section>
 
-        <section class="surface-panel section-shell">
-          <SectionHeader
-            eyebrow="推荐结果"
-            :title="currentStrategy.feedTitle"
-            :subtitle="currentStrategy.feedSubtitle"
-          >
+        <section class="page-section surface-panel section-shell unified-content-panel">
+          <SectionHeader :title="currentStrategy.feedTitle">
             <template #action>
-              <el-button type="primary" :loading="loading" @click="refreshRecommend">换一组片单</el-button>
+              <div class="content-actions">
+                <el-button plain :loading="loading" @click="refreshRecommendBatch">换一批</el-button>
+                <el-button type="primary" :loading="loading" @click="showDetailedRecommend">详细推荐</el-button>
+              </div>
             </template>
           </SectionHeader>
 
-          <div v-if="recommendMovies.length > 0" class="movie-grid">
-            <MovieCard
-              v-for="movie in recommendMovies"
-              :key="movie.movie_id"
-              :movie="movie"
-              variant="recommend"
-              :badge="currentStrategy.badge"
-              :reason="buildReason(movie)"
-              @select="goToMovie(movie.movie_id)"
-            />
-          </div>
+          <transition name="content-fade" mode="out-in">
+            <div :key="`${activeTab}-${recommendShowFull ? 'full' : 'batch'}`">
+              <div v-if="currentRecommendList.length > 0" class="movie-grid">
+                <MovieCard
+                  v-for="movie in currentRecommendList"
+                  :key="movie.movie_id"
+                  :movie="movie"
+                  variant="recommend"
+                  :badge="currentStrategy.badge"
+                  :reason="buildReason(movie)"
+                  @select="goToMovie(movie.movie_id)"
+                />
+              </div>
 
-          <EmptyState
-            v-else
-            mark="R"
-            title="当前还没有可展示的推荐结果"
-            description="先在首页浏览、评分或收藏几部电影，系统会更快建立你的偏好画像。"
-            action-text="去首页补充行为"
-            @action="goToHome"
-          />
+              <EmptyState
+                v-else
+                mark="R"
+                title="当前还没有可展示的推荐结果"
+                description="先在首页浏览、评分或收藏几部电影，系统会更快给出合适推荐。"
+                action-text="去首页补充行为"
+                @action="goToHome"
+              />
+            </div>
+          </transition>
         </section>
       </div>
     </PageContainer>
@@ -105,67 +91,49 @@ import { loadUserInfo } from '../utils/auth'
 
 const router = useRouter()
 
+const RECOMMEND_POOL_SIZE = 36
+const RECOMMEND_BATCH_SIZE = 12
+
 const userInfo = ref({})
 const loading = ref(true)
 const activeTab = ref('hybrid')
-const recommendMovies = ref([])
+const recommendPool = ref([])
+const recommendBatch = ref([])
+const recommendShowFull = ref(false)
 const stats = ref({})
 
 const strategyOptions = [
-  {
-    key: 'hybrid',
-    label: '混合推荐',
-    tagline: '默认主推荐，兼顾稳定与探索'
-  },
-  {
-    key: 'content',
-    label: '内容相似',
-    tagline: '优先按题材和内容特征匹配'
-  },
-  {
-    key: 'collaborative',
-    label: '相似用户',
-    tagline: '参考同口味用户的高分电影'
-  },
-  {
-    key: 'svd',
-    label: '潜在因子',
-    tagline: '预测你可能会给高分的电影'
-  }
+  { key: 'hybrid', label: '混合推荐' },
+  { key: 'content', label: '内容相似' },
+  { key: 'collaborative', label: '相似用户' },
+  { key: 'svd', label: '潜在因子' }
 ]
 
 const strategyContent = {
   hybrid: {
     badge: '主推荐',
-    strategyLabel: '混合推荐',
-    strategyHint: '融合多个模型信号，适合日常使用。',
-    feedTitle: '今日为你推荐',
-    feedSubtitle: '结合题材偏好、相似用户和预测分数，优先展示当前最值得先看的电影。'
+    feedTitle: '今日为你推荐'
   },
   content: {
     badge: '内容相似',
-    strategyLabel: '内容相似',
-    strategyHint: '更关注题材和内容邻近关系。',
-    feedTitle: '按内容相似度推荐',
-    feedSubtitle: '如果你想围绕已知兴趣继续扩展片单，这个视角会更直接。'
+    feedTitle: '内容相似推荐'
   },
   collaborative: {
     badge: '相似用户',
-    strategyLabel: '相似用户',
-    strategyHint: '通过同口味用户行为补充探索。',
-    feedTitle: '按相似用户推荐',
-    feedSubtitle: '更容易发现“题材不同但口碑命中”的电影。'
+    feedTitle: '相似用户推荐'
   },
   svd: {
-    badge: '预测分',
-    strategyLabel: '潜在因子',
-    strategyHint: '偏向模型预测和潜在兴趣发现。',
-    feedTitle: '按预测分数推荐',
-    feedSubtitle: '适合探索你可能会喜欢但还没接触过的电影。'
+    badge: '潜在因子',
+    feedTitle: '潜在兴趣推荐'
   }
 }
 
 const currentStrategy = computed(() => strategyContent[activeTab.value] || strategyContent.hybrid)
+
+const currentRecommendList = computed(() => {
+  if (recommendShowFull.value) return recommendPool.value
+  return recommendBatch.value
+})
 
 const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
@@ -186,42 +154,79 @@ const getStats = async () => {
   }
 }
 
+const pickRandomBatch = (source, size = RECOMMEND_BATCH_SIZE) => {
+  if (!source.length) return []
+
+  const cloned = [...source]
+  const selected = []
+  while (cloned.length > 0 && selected.length < size) {
+    const index = Math.floor(Math.random() * cloned.length)
+    selected.push(cloned.splice(index, 1)[0])
+  }
+  return selected
+}
+
+const isSameBatch = (nextBatch, prevBatch) => {
+  if (!nextBatch.length || !prevBatch.length || nextBatch.length !== prevBatch.length) return false
+  const nextIds = nextBatch.map(item => item.movie_id).sort((a, b) => a - b)
+  const prevIds = prevBatch.map(item => item.movie_id).sort((a, b) => a - b)
+  return nextIds.every((id, index) => id === prevIds[index])
+}
+
+const pickDifferentBatch = (source, prevBatch) => {
+  if (!prevBatch.length) return pickRandomBatch(source, RECOMMEND_BATCH_SIZE)
+
+  let batch = pickRandomBatch(source, RECOMMEND_BATCH_SIZE)
+  let tries = 0
+  while (tries < 5 && isSameBatch(batch, prevBatch)) {
+    batch = pickRandomBatch(source, RECOMMEND_BATCH_SIZE)
+    tries += 1
+  }
+  return batch
+}
+
+const updateRecommendBatch = () => {
+  recommendShowFull.value = false
+  if (!recommendPool.value.length) {
+    recommendBatch.value = []
+    return
+  }
+
+  if (recommendPool.value.length <= RECOMMEND_BATCH_SIZE) {
+    recommendBatch.value = [...recommendPool.value]
+    return
+  }
+
+  recommendBatch.value = pickDifferentBatch(recommendPool.value, recommendBatch.value)
+}
+
+const requestRecommendations = async () => {
+  const params = { top_n: RECOMMEND_POOL_SIZE }
+  switch (activeTab.value) {
+    case 'content':
+      return request.get('/recommend/content', { params })
+    case 'collaborative':
+      return request.get('/recommend/collaborative', { params })
+    case 'svd':
+      return request.get('/recommend/svd', { params })
+    default:
+      return request.get('/recommend/hybrid', { params })
+  }
+}
+
 const getRecommendations = async () => {
   loading.value = true
   try {
-    const params = { top_n: 30 }
-    let res
-
-    switch (activeTab.value) {
-      case 'content':
-        res = await request.get('/recommend/content', { params })
-        break
-      case 'collaborative':
-        res = await request.get('/recommend/collaborative', { params })
-        break
-      case 'svd':
-        res = await request.get('/recommend/svd', { params })
-        break
-      default:
-        res = await request.get('/recommend/hybrid', { params })
-        break
-    }
-
+    const res = await requestRecommendations()
     if (res.code === 200) {
-      const allMovies = res.data || []
-      if (allMovies.length > 12) {
-        const shuffled = [...allMovies].sort(() => Math.random() - 0.5)
-        recommendMovies.value = shuffled.slice(0, 12)
-      } else {
-        recommendMovies.value = allMovies
+      recommendPool.value = res.data || []
+      updateRecommendBatch()
+      if (!recommendPool.value.length) {
+        ElMessage.info('当前模式暂时没有返回结果')
       }
-
-      if (!recommendMovies.value.length) {
-        ElMessage.info('当前策略暂时没有返回结果')
-      }
-    } else {
-      ElMessage.warning(res.msg || '获取推荐失败')
+      return
     }
+    ElMessage.warning(res.msg || '获取推荐失败')
   } catch (error) {
     console.error('获取推荐失败', error)
     ElMessage.error('获取推荐失败，请检查后端服务')
@@ -235,15 +240,15 @@ const buildReason = movie => {
 
   switch (activeTab.value) {
     case 'content':
-      return `因为你最近在看 ${firstGenre} 相关电影`
+      return `和你近期在看的 ${firstGenre} 更接近`
     case 'collaborative':
-      return '同口味用户普遍给出更高评分'
+      return '与你口味接近的用户更常选择'
     case 'svd':
       return movie.predict_score != null
-        ? `模型预测分 ${Number(movie.predict_score).toFixed(1)}`
-        : '模型认为这部电影与你的偏好接近'
+        ? `模型预测偏好分 ${Number(movie.predict_score).toFixed(1)}`
+        : '模型判断你可能会喜欢'
     case 'hybrid':
-      return '综合题材偏好、同口味用户和模型分数'
+      return '结合你的评分、收藏和浏览行为'
     default:
       return '系统推荐'
   }
@@ -255,8 +260,19 @@ const handleTabChange = key => {
   getRecommendations()
 }
 
-const refreshRecommend = () => {
-  getRecommendations()
+const refreshRecommendBatch = async () => {
+  if (recommendPool.value.length > RECOMMEND_BATCH_SIZE) {
+    updateRecommendBatch()
+    return
+  }
+  await getRecommendations()
+}
+
+const showDetailedRecommend = async () => {
+  if (!recommendPool.value.length) {
+    await getRecommendations()
+  }
+  recommendShowFull.value = true
 }
 
 const handleLogout = () => {
@@ -286,77 +302,72 @@ onMounted(async () => {
 <style scoped>
 .page-stack {
   display: grid;
-  gap: 20px;
+  gap: 16px;
   margin-top: 18px;
 }
 
-.strategy-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 14px;
-}
-
-.strategy-pills {
+.content-tabbar {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+  padding: 8px;
+  position: sticky;
+  top: 8px;
+  z-index: 3;
 }
 
-.strategy-pill {
-  display: grid;
-  gap: 6px;
-  padding: 14px;
-  border: 1px solid rgba(16, 47, 54, 0.1);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.72);
-  text-align: left;
+.content-tabbar__item {
+  border: 0;
+  min-height: 42px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.7);
+  color: rgba(22, 107, 117, 0.78);
+  font-weight: 800;
   cursor: pointer;
-  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
-.strategy-pill:hover {
+.content-tabbar__item:hover {
   transform: translateY(-1px);
+  color: var(--color-text);
 }
 
-.strategy-pill strong {
-  font-size: 15px;
+.content-tabbar__item--active {
+  background: linear-gradient(135deg, rgba(22, 107, 117, 0.16), rgba(255, 255, 255, 0.9));
+  color: var(--color-primary-strong);
+  font-weight: 800;
 }
 
-.strategy-pill span {
-  color: var(--color-text-soft);
-  line-height: 1.5;
-  font-size: 12px;
+.unified-content-panel {
+  min-height: 520px;
 }
 
-.strategy-pill--active {
-  border-color: rgba(22, 107, 117, 0.3);
-  background: linear-gradient(135deg, rgba(22, 107, 117, 0.12), rgba(255, 255, 255, 0.84));
+.unified-content-panel :deep(.section-header) {
+  margin-bottom: 14px;
 }
 
-.strategy-note {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  padding: 14px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.84);
+.unified-content-panel :deep(.copy) {
+  gap: 0;
 }
 
-.strategy-note span {
-  color: var(--color-text-faint);
-  font-size: 12px;
+.unified-content-panel :deep(.copy h3) {
+  font-weight: 700;
 }
 
-.strategy-note strong {
-  font-size: 18px;
+.content-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.strategy-note p {
-  margin: 0;
-  color: var(--color-text-soft);
-  line-height: 1.55;
-  font-size: 13px;
+.content-fade-enter-active,
+.content-fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.content-fade-enter-from,
+.content-fade-leave-to {
+  opacity: 0.2;
 }
 
 .movie-grid {
@@ -366,18 +377,37 @@ onMounted(async () => {
 }
 
 @media (max-width: 1200px) {
-  .strategy-toolbar {
-    grid-template-columns: 1fr;
-  }
-
-  .strategy-pills,
   .movie-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .content-tabbar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 640px) {
-  .strategy-pills,
+@media (max-width: 767px) {
+  .movie-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .content-tabbar {
+    grid-template-columns: 1fr;
+    position: static;
+  }
+
+  .content-actions {
+    width: 100%;
+  }
+
+  .content-actions .el-button {
+    flex: 1;
+  }
+}
+
+@media (max-width: 560px) {
   .movie-grid {
     grid-template-columns: 1fr;
   }
