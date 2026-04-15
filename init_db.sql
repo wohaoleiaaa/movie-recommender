@@ -10,6 +10,7 @@ USE movie_recommender_db2;
 -- =============================================
 -- 1. 用户表 (user)
 -- =============================================
+DROP TABLE IF EXISTS movie_watch_source;
 DROP TABLE IF EXISTS user;
 CREATE TABLE user (
     user_id INT PRIMARY KEY AUTO_INCREMENT COMMENT '用户ID',
@@ -51,7 +52,32 @@ CREATE TABLE movie (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='电影表';
 
 -- =============================================
--- 3. 用户评分表 (user_rating)
+-- 3. 电影观看来源表 (movie_watch_source)
+-- =============================================
+DROP TABLE IF EXISTS movie_watch_source;
+CREATE TABLE movie_watch_source (
+    id INT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    movie_id INT NOT NULL COMMENT '电影ID，关联 movie.movie_id',
+    platform_name VARCHAR(100) NOT NULL COMMENT '平台名称，例如 哔哩哔哩、腾讯视频、优酷、爱奇艺',
+    platform_url VARCHAR(500) NOT NULL COMMENT '平台链接，可以是具体片页、搜索页或平台官网',
+    source_type VARCHAR(20) NOT NULL DEFAULT 'search' COMMENT '来源类型：watch直接播放页 search平台搜索页 homepage平台官网',
+    note VARCHAR(255) DEFAULT NULL COMMENT '备注，例如 会员可看、可在平台内搜索片名',
+    sort_order INT NOT NULL DEFAULT 0 COMMENT '排序值，越小越靠前',
+    status TINYINT NOT NULL DEFAULT 1 COMMENT '状态：0停用 1启用',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY uk_movie_platform_url (movie_id, platform_name, platform_url),
+    INDEX idx_movie_status (movie_id, status),
+    INDEX idx_movie_sort (movie_id, sort_order),
+    CONSTRAINT fk_watch_source_movie
+        FOREIGN KEY (movie_id)
+        REFERENCES movie(movie_id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='电影观看来源表';
+
+-- =============================================
+-- 4. 用户评分表 (user_rating)
 -- =============================================
 DROP TABLE IF EXISTS user_rating;
 CREATE TABLE user_rating (
@@ -67,7 +93,7 @@ CREATE TABLE user_rating (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户评分表';
 
 -- =============================================
--- 4. 用户收藏表 (user_favorite)
+-- 5. 用户收藏表 (user_favorite)
 -- =============================================
 DROP TABLE IF EXISTS user_favorite;
 CREATE TABLE user_favorite (
@@ -81,7 +107,7 @@ CREATE TABLE user_favorite (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户收藏表';
 
 -- =============================================
--- 5. 电影评论表 (movie_comment)
+-- 6. 电影评论表 (movie_comment)
 -- =============================================
 DROP TABLE IF EXISTS movie_comment;
 CREATE TABLE movie_comment (
@@ -97,7 +123,7 @@ CREATE TABLE movie_comment (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='电影评论表';
 
 -- =============================================
--- 6. 用户浏览历史表 (user_history)
+-- 7. 用户浏览历史表 (user_history)
 -- =============================================
 DROP TABLE IF EXISTS user_history;
 CREATE TABLE user_history (
@@ -111,7 +137,7 @@ CREATE TABLE user_history (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户浏览历史表';
 
 -- =============================================
--- 7. 电影标签表 (movie_tag)
+-- 8. 电影标签表 (movie_tag)
 -- =============================================
 DROP TABLE IF EXISTS movie_tag;
 CREATE TABLE movie_tag (

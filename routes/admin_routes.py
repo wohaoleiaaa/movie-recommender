@@ -11,6 +11,7 @@ from utils.auth import admin_required, get_current_user
 admin_bp = Blueprint("admin", __name__)
 
 MANUAL_MOVIE_ID_START = 1000000000
+WATCH_SOURCE_TYPES = {"watch", "search", "homepage"}
 
 
 def _generate_manual_movie_id(cursor):
@@ -35,6 +36,42 @@ def _refresh_recommender_message(success_msg):
     if sync_ok:
         return success_msg
     return f"{success_msg}，但推荐引擎同步失败，请重启后端"
+
+
+def _safe_int(value, default=0):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _normalize_watch_source_payload(data):
+    source_type = (data.get("source_type") or "search").strip()
+    if source_type not in WATCH_SOURCE_TYPES:
+        source_type = "search"
+
+    return {
+        "id": data.get("id"),
+        "movie_id": _safe_int(data.get("movie_id"), None),
+        "platform_name": (data.get("platform_name") or "").strip(),
+        "platform_url": (data.get("platform_url") or "").strip(),
+        "source_type": source_type,
+        "note": (data.get("note") or "").strip(),
+        "sort_order": _safe_int(data.get("sort_order"), 0),
+        "status": 1 if _safe_int(data.get("status"), 1) == 1 else 0,
+    }
+
+
+def _validate_watch_source_payload(payload):
+    if not payload["movie_id"]:
+        return "电影ID不能为空"
+    if not payload["platform_name"]:
+        return "平台名称不能为空"
+    if not payload["platform_url"]:
+        return "平台链接不能为空"
+    if not payload["platform_url"].startswith(("http://", "https://")):
+        return "平台链接必须以 http:// 或 https:// 开头"
+    return ""
 
 
 @admin_bp.route("/stats", methods=["GET"])
@@ -105,7 +142,9 @@ def admin_get_movies():
     """返回管理员表格使用的分页电影数据。"""
     page = int(request.args.get("page", 1))
     page_size = int(request.args.get("page_size", 10))
-    keyword = request.args.get("keyword", "")
+    keyword = request.args.get("keyword", "").strip()
+    genre = request.args.get("genre", "all").strip()
+    year = request.args.get("year", "all").strip()
 
     offset = (page - 1) * page_size
     conn = get_db_connection()
@@ -116,6 +155,12 @@ def admin_get_movies():
         if keyword:
             where_clauses.append("title LIKE %s")
             params.append(f"%{keyword}%")
+        if genre and genre != "all":
+            where_clauses.append("genres LIKE %s")
+            params.append(f"%{genre}%")
+        if year and year != "all":
+            where_clauses.append("LEFT(release_date, 4) = %s")
+            params.append(year)
 
         where_sql = " AND ".join(where_clauses) if where_clauses else "1=1"
 
@@ -144,6 +189,51 @@ def admin_get_movies():
                     "total": total,
                     "page": page,
                     "page_size": page_size,
+                },
+            }
+        )
+    except Exception as exc:
+        return jsonify({"code": 500, "msg": f"获取失败：{str(exc)}"})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@admin_bp.route("/movie/filter-options", methods=["GET"])
+@admin_required
+def admin_get_movie_filter_options():
+    """返回电影管理页筛选项。"""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT DISTINCT genres FROM movie WHERE genres IS NOT NULL AND genres <> ''")
+        genre_rows = cursor.fetchall()
+        genres = set()
+        for row in genre_rows:
+            for item in (row[0] or "").split("|"):
+                genre = item.strip()
+                if genre:
+                    genres.add(genre)
+
+        cursor.execute(
+            """
+            SELECT DISTINCT LEFT(release_date, 4) AS year
+            FROM movie
+            WHERE release_date IS NOT NULL
+              AND release_date <> ''
+              AND LEFT(release_date, 4) REGEXP '^[0-9]{4}$'
+            ORDER BY year DESC
+            """
+        )
+        years = [row[0] for row in cursor.fetchall() if row[0]]
+
+        return jsonify(
+            {
+                "code": 200,
+                "msg": "获取成功",
+                "data": {
+                    "genres": sorted(genres),
+                    "years": years,
                 },
             }
         )
@@ -267,6 +357,126 @@ def admin_toggle_movie_status():
     except Exception as exc:
         conn.rollback()
         return jsonify({"code": 500, "msg": f"操作失败：{str(exc)}"})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@admin_bp.route("/movie/<int:movie_id>/watch-sources", methods=["GET"])
+@admin_required
+def admin_get_movie_watch_sources(movie_id):
+    """返回后台维护使用的电影观看来源列表。"""
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    try:
+        cursor.execute(
+            """
+            SELECT id, movie_id, platform_name, platform_url, source_type,
+                   note, sort_order, status, create_time, update_time
+            FROM movie_watch_source
+            WHERE movie_id = %s
+            ORDER BY sort_order ASC, id ASC
+            """,
+            (movie_id,),
+        )
+        sources = cursor.fetchall()
+        for item in sources:
+            if item.get("create_time"):
+                item["create_time"] = item["create_time"].strftime("%Y-%m-%d %H:%M:%S")
+            if item.get("update_time"):
+                item["update_time"] = item["update_time"].strftime("%Y-%m-%d %H:%M:%S")
+
+        return jsonify({"code": 200, "msg": "获取成功", "data": sources})
+    except Exception as exc:
+        return jsonify({"code": 500, "msg": f"获取失败：{str(exc)}"})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@admin_bp.route("/movie/watch-source", methods=["POST"])
+@admin_required
+def admin_save_movie_watch_source():
+    """新增或更新电影观看来源。"""
+    payload = _normalize_watch_source_payload(request.get_json() or {})
+    error = _validate_watch_source_payload(payload)
+    if error:
+        return jsonify({"code": 400, "msg": error})
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT movie_id FROM movie WHERE movie_id = %s", (payload["movie_id"],))
+        if not cursor.fetchone():
+            return jsonify({"code": 404, "msg": "电影不存在"})
+
+        if payload["id"]:
+            cursor.execute(
+                """
+                UPDATE movie_watch_source
+                SET platform_name = %s, platform_url = %s, source_type = %s,
+                    note = %s, sort_order = %s, status = %s
+                WHERE id = %s AND movie_id = %s
+                """,
+                (
+                    payload["platform_name"],
+                    payload["platform_url"],
+                    payload["source_type"],
+                    payload["note"],
+                    payload["sort_order"],
+                    payload["status"],
+                    payload["id"],
+                    payload["movie_id"],
+                ),
+            )
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return jsonify({"code": 404, "msg": "观看来源不存在"})
+        else:
+            cursor.execute(
+                """
+                INSERT INTO movie_watch_source (
+                    movie_id, platform_name, platform_url, source_type,
+                    note, sort_order, status
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    payload["movie_id"],
+                    payload["platform_name"],
+                    payload["platform_url"],
+                    payload["source_type"],
+                    payload["note"],
+                    payload["sort_order"],
+                    payload["status"],
+                ),
+            )
+
+        conn.commit()
+        return jsonify({"code": 200, "msg": "保存成功"})
+    except pymysql.err.IntegrityError:
+        conn.rollback()
+        return jsonify({"code": 400, "msg": "该电影已存在相同平台和链接"})
+    except Exception as exc:
+        conn.rollback()
+        return jsonify({"code": 500, "msg": f"保存失败：{str(exc)}"})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@admin_bp.route("/movie/watch-source/<int:source_id>", methods=["DELETE"])
+@admin_required
+def admin_delete_movie_watch_source(source_id):
+    """删除一条电影观看来源。"""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("DELETE FROM movie_watch_source WHERE id = %s", (source_id,))
+        conn.commit()
+        return jsonify({"code": 200, "msg": "删除成功"})
+    except Exception as exc:
+        conn.rollback()
+        return jsonify({"code": 500, "msg": f"删除失败：{str(exc)}"})
     finally:
         cursor.close()
         conn.close()

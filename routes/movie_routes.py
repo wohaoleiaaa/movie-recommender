@@ -14,6 +14,17 @@ movie_bp = Blueprint("movie", __name__)
 TMDB_API_BASE = "https://api.themoviedb.org/3"
 TMDB_TIMEOUT = 10
 TMDB_REVIEW_PAGE_SIZE = 20
+TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w185"
+TMDB_LANGUAGE_PRIORITY = ("zh-CN", "en-US", "")
+TMDB_REGION_PRIORITY = ("CN", "US", "GB", "AU", "CA")
+TMDB_REGION_LABELS = {
+    "CN": "中国区",
+    "US": "美国区",
+    "GB": "英国区",
+    "AU": "澳大利亚区",
+    "CA": "加拿大区",
+}
+TMDB_PROVIDER_TYPE_PRIORITY = ("flatrate", "rent", "buy")
 
 
 def _safe_int(value, default):
@@ -28,6 +39,148 @@ def _safe_float(value, default):
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def _fetch_tmdb_json(path, params=None):
+    query = {"api_key": TMDB_API_KEY}
+    if params:
+        query.update({key: value for key, value in params.items() if value not in (None, "")})
+
+    response = requests.get(
+        f"{TMDB_API_BASE}{path}",
+        params=query,
+        timeout=TMDB_TIMEOUT,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def _fetch_tmdb_detail_candidates(movie_id):
+    candidates = []
+    for language in TMDB_LANGUAGE_PRIORITY:
+        params = {"language": language} if language else None
+        candidates.append((language or "default", _fetch_tmdb_json(f"/movie/{movie_id}", params)))
+    return candidates
+
+
+def _choose_tmdb_detail(candidates):
+    for language, data in candidates:
+        if (data.get("homepage") or "").strip():
+            return language, data
+
+    for language, data in candidates:
+        if (data.get("title") or data.get("overview") or "").strip():
+            return language, data
+
+    return candidates[0] if candidates else ("zh-CN", {})
+
+
+def _video_url(site, key):
+    site_name = (site or "").lower()
+    if not key:
+        return ""
+    if site_name == "youtube":
+        return f"https://www.youtube.com/watch?v={key}"
+    if site_name == "vimeo":
+        return f"https://vimeo.com/{key}"
+    return ""
+
+
+def _fetch_tmdb_videos_with_fallback(movie_id):
+    fallback = ("zh-CN", [])
+    for language in TMDB_LANGUAGE_PRIORITY:
+        params = {"language": language} if language else None
+        data = _fetch_tmdb_json(f"/movie/{movie_id}/videos", params)
+        results = data.get("results") or []
+        if language == "zh-CN":
+            fallback = ("zh-CN", results)
+        trailer = _pick_tmdb_trailer(results)
+        if trailer:
+            return language or "default", trailer
+
+    return fallback[0], _pick_tmdb_trailer(fallback[1])
+
+
+def _pick_tmdb_trailer(videos):
+    if not videos:
+        return None
+
+    def is_youtube(item):
+        return (item.get("site") or "").lower() == "youtube"
+
+    def is_trailer(item):
+        return (item.get("type") or "").lower() == "trailer"
+
+    ordered_groups = [
+        [item for item in videos if is_youtube(item) and is_trailer(item) and item.get("official")],
+        [item for item in videos if is_youtube(item) and is_trailer(item)],
+        [item for item in videos if is_trailer(item)],
+        [item for item in videos if is_youtube(item)],
+        videos,
+    ]
+
+    for group in ordered_groups:
+        if group:
+            item = group[0]
+            key = item.get("key") or ""
+            site = item.get("site") or ""
+
+            return {
+                "name": item.get("name") or "Trailer",
+                "site": site,
+                "type": item.get("type") or "",
+                "key": key,
+                "url": _video_url(site, key),
+            }
+
+    return None
+
+
+def _normalize_provider(provider, provider_type):
+    logo_path = provider.get("logo_path") or ""
+    return {
+        "provider_id": provider.get("provider_id"),
+        "provider_name": provider.get("provider_name") or "",
+        "logo_path": logo_path,
+        "logo_url": f"{TMDB_IMAGE_BASE}{logo_path}" if logo_path else "",
+        "type": provider_type,
+    }
+
+
+def _providers_from_region(region_data):
+    providers = []
+    seen = set()
+    for provider_type in TMDB_PROVIDER_TYPE_PRIORITY:
+        for provider in region_data.get(provider_type) or []:
+            provider_id = provider.get("provider_id")
+            if provider_id in seen:
+                continue
+            seen.add(provider_id)
+            providers.append(_normalize_provider(provider, provider_type))
+    return providers
+
+
+def _choose_watch_region(provider_results):
+    if not provider_results:
+        return "", "", [], ""
+
+    ordered_regions = list(TMDB_REGION_PRIORITY)
+    ordered_regions.extend(
+        region for region in sorted(provider_results.keys()) if region not in TMDB_REGION_PRIORITY
+    )
+
+    for region in ordered_regions:
+        region_data = provider_results.get(region) or {}
+        providers = _providers_from_region(region_data)
+        if providers:
+            return (
+                region,
+                TMDB_REGION_LABELS.get(region, f"{region}区"),
+                providers,
+                region_data.get("link") or "",
+            )
+
+    return "", "", [], ""
 
 
 def _normalize_tmdb_review(item):
@@ -277,6 +430,73 @@ def get_movie_detail(movie_id):
     finally:
         cursor.close()
         conn.close()
+
+
+@movie_bp.route("/watch-sources/<int:movie_id>", methods=["GET"])
+def get_movie_watch_sources(movie_id):
+    """返回电影详情页展示的手动维护观看来源。"""
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    try:
+        cursor.execute(
+            """
+            SELECT id, movie_id, platform_name, platform_url, source_type, note, sort_order
+            FROM movie_watch_source
+            WHERE movie_id = %s AND status = 1
+            ORDER BY sort_order ASC, id ASC
+            """,
+            (movie_id,),
+        )
+        sources = cursor.fetchall()
+        return jsonify({"code": 200, "msg": "获取成功", "data": sources})
+    except Exception as exc:
+        return jsonify({"code": 500, "msg": f"获取失败：{str(exc)}"})
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@movie_bp.route("/watch-options/<int:movie_id>", methods=["GET"])
+def get_watch_options(movie_id):
+    """聚合 TMDB 详情、观看平台和预告片入口。"""
+    if not TMDB_API_KEY:
+        return jsonify({"code": 503, "msg": "TMDB API key 未配置"})
+
+    try:
+        detail_candidates = _fetch_tmdb_detail_candidates(movie_id)
+        detail_language, detail_data = _choose_tmdb_detail(detail_candidates)
+        provider_data = _fetch_tmdb_json(f"/movie/{movie_id}/watch/providers")
+        video_language, trailer = _fetch_tmdb_videos_with_fallback(movie_id)
+
+        region_used, region_label, providers, provider_link = _choose_watch_region(
+            (provider_data.get("results") or {})
+        )
+        homepage = (detail_data.get("homepage") or "").strip()
+        language_used = detail_language
+        if not homepage and trailer:
+            language_used = video_language
+
+        return jsonify(
+            {
+                "code": 200,
+                "msg": "获取成功",
+                "data": {
+                    "language_used": language_used,
+                    "detail_language_used": detail_language,
+                    "video_language_used": video_language,
+                    "region_used": region_used,
+                    "region_label": region_label,
+                    "providers": providers,
+                    "provider_link": provider_link,
+                    "homepage": homepage,
+                    "trailer": trailer,
+                },
+            }
+        )
+    except requests.exceptions.RequestException as exc:
+        return jsonify({"code": 502, "msg": f"获取 TMDB 观看方式失败: {str(exc)}"})
+    except Exception as exc:
+        return jsonify({"code": 500, "msg": f"获取失败: {str(exc)}"})
 
 
 @movie_bp.route("/external-reviews/<int:movie_id>", methods=["GET"])

@@ -188,9 +188,10 @@
                     </el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" width="200" fixed="right">
+                <el-table-column label="操作" width="280" fixed="right">
                   <template #default="{ row }">
                     <el-button size="small" plain @click="showEditMovieDialog(row)">编辑</el-button>
+                    <el-button size="small" plain @click="showWatchSourceDialog(row)">观看来源</el-button>
                     <el-button
                       size="small"
                       :type="row.status === 1 ? 'warning' : 'primary'"
@@ -479,6 +480,107 @@
         <el-button type="primary" @click="submitMovieForm">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="watchSourceDialogVisible"
+      :title="`观看来源：${selectedWatchMovie?.title || ''}`"
+      width="920px"
+    >
+      <div class="watch-source-admin">
+        <div class="watch-source-admin__head">
+          <div>
+            <strong>{{ selectedWatchMovie?.title || '未选择电影' }}</strong>
+            <span>电影 ID：{{ selectedWatchMovie?.movie_id || '-' }}</span>
+          </div>
+          <el-button type="primary" @click="showAddWatchSourceForm">
+            <el-icon><Plus /></el-icon>
+            添加来源
+          </el-button>
+        </div>
+
+        <div class="table-wrapper table-wrapper--watch-sources">
+          <el-table
+            :data="watchSources"
+            class="admin-table"
+            stripe
+            table-layout="fixed"
+            style="width: 100%"
+            v-loading="watchSourceLoading"
+          >
+            <el-table-column prop="platform_name" label="平台" width="120" />
+            <el-table-column prop="source_type" label="类型" width="96">
+              <template #default="{ row }">
+                <el-tag effect="light" class="status-tag status-tag--primary">
+                  {{ sourceTypeLabel(row.source_type) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="platform_url" label="链接" min-width="260" show-overflow-tooltip />
+            <el-table-column prop="note" label="备注" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="sort_order" label="排序" width="80" />
+            <el-table-column prop="status" label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag
+                  effect="light"
+                  class="status-tag"
+                  :class="row.status === 1 ? 'status-tag--success' : 'status-tag--muted'"
+                >
+                  {{ row.status === 1 ? '启用' : '停用' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="140">
+              <template #default="{ row }">
+                <el-button size="small" plain @click="showEditWatchSourceForm(row)">编辑</el-button>
+                <el-button size="small" type="danger" plain @click="deleteWatchSource(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+
+        <div v-if="watchSourceFormVisible" class="watch-source-form-card">
+          <div class="watch-source-form-card__title">
+            {{ isEditWatchSource ? '编辑观看来源' : '添加观看来源' }}
+          </div>
+          <el-form :model="watchSourceForm" label-width="92px">
+            <el-form-item label="平台名称" required>
+              <el-input v-model="watchSourceForm.platform_name" placeholder="例如 哔哩哔哩 / 腾讯视频 / 爱奇艺" />
+            </el-form-item>
+            <el-form-item label="平台链接" required>
+              <el-input v-model="watchSourceForm.platform_url" placeholder="请输入 http:// 或 https:// 开头的链接" />
+            </el-form-item>
+            <el-form-item label="来源类型">
+              <el-select v-model="watchSourceForm.source_type" style="width: 100%">
+                <el-option label="直接播放页" value="watch" />
+                <el-option label="平台搜索页" value="search" />
+                <el-option label="平台官网" value="homepage" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="备注">
+              <el-input v-model="watchSourceForm.note" placeholder="例如：可在平台内搜索片名 / 会员可看 / 片源可能变动" />
+            </el-form-item>
+            <div class="watch-source-form-grid">
+              <el-form-item label="排序">
+                <el-input-number v-model="watchSourceForm.sort_order" :min="0" :step="10" controls-position="right" />
+              </el-form-item>
+              <el-form-item label="启用状态">
+                <el-switch
+                  v-model="watchSourceForm.status"
+                  :active-value="1"
+                  :inactive-value="0"
+                  active-text="启用"
+                  inactive-text="停用"
+                />
+              </el-form-item>
+            </div>
+          </el-form>
+          <div class="watch-source-form-actions">
+            <el-button @click="watchSourceFormVisible = false">取消</el-button>
+            <el-button type="primary" @click="submitWatchSourceForm">保存来源</el-button>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -525,6 +627,22 @@ const movieForm = ref({
   actors: '',
   description: '',
   poster_url: ''
+})
+const watchSourceDialogVisible = ref(false)
+const watchSourceLoading = ref(false)
+const watchSourceFormVisible = ref(false)
+const isEditWatchSource = ref(false)
+const selectedWatchMovie = ref(null)
+const watchSources = ref([])
+const watchSourceForm = ref({
+  id: null,
+  movie_id: null,
+  platform_name: '',
+  platform_url: '',
+  source_type: 'search',
+  note: '',
+  sort_order: 0,
+  status: 1
 })
 const users = ref([])
 const userPage = ref(1)
@@ -724,6 +842,113 @@ const toggleMovieStatus = async row => {
   } catch (error) {
     console.error('切换电影状态失败', error)
     ElMessage.error('状态更新失败')
+  }
+}
+
+const sourceTypeLabel = type => {
+  const map = {
+    watch: '播放页',
+    search: '搜索页',
+    homepage: '官网'
+  }
+  return map[type] || '搜索页'
+}
+
+const createEmptyWatchSourceForm = movieId => ({
+  id: null,
+  movie_id: movieId,
+  platform_name: '',
+  platform_url: '',
+  source_type: 'search',
+  note: '',
+  sort_order: 0,
+  status: 1
+})
+
+const showWatchSourceDialog = row => {
+  selectedWatchMovie.value = row
+  watchSourceDialogVisible.value = true
+  watchSourceFormVisible.value = false
+  watchSourceForm.value = createEmptyWatchSourceForm(row.movie_id)
+  getWatchSources()
+}
+
+const getWatchSources = async () => {
+  if (!selectedWatchMovie.value?.movie_id) return
+  watchSourceLoading.value = true
+  try {
+    const res = await request.get(`/admin/movie/${selectedWatchMovie.value.movie_id}/watch-sources`)
+    if (res.code === 200) {
+      watchSources.value = res.data || []
+    } else {
+      ElMessage.error(res.msg || '获取观看来源失败')
+    }
+  } catch (error) {
+    console.error('获取观看来源失败', error)
+    ElMessage.error('获取观看来源失败')
+  } finally {
+    watchSourceLoading.value = false
+  }
+}
+
+const showAddWatchSourceForm = () => {
+  if (!selectedWatchMovie.value?.movie_id) return
+  isEditWatchSource.value = false
+  watchSourceForm.value = createEmptyWatchSourceForm(selectedWatchMovie.value.movie_id)
+  watchSourceFormVisible.value = true
+}
+
+const showEditWatchSourceForm = row => {
+  isEditWatchSource.value = true
+  watchSourceForm.value = { ...row }
+  watchSourceFormVisible.value = true
+}
+
+const submitWatchSourceForm = async () => {
+  if (!watchSourceForm.value.platform_name.trim()) {
+    ElMessage.warning('请输入平台名称')
+    return
+  }
+  if (!watchSourceForm.value.platform_url.trim()) {
+    ElMessage.warning('请输入平台链接')
+    return
+  }
+
+  try {
+    const res = await request.post('/admin/movie/watch-source', watchSourceForm.value)
+    if (res.code === 200) {
+      ElMessage.success(res.msg || '保存成功')
+      watchSourceFormVisible.value = false
+      getWatchSources()
+    } else {
+      ElMessage.error(res.msg || '保存失败')
+    }
+  } catch (error) {
+    console.error('保存观看来源失败', error)
+    ElMessage.error('保存观看来源失败')
+  }
+}
+
+const deleteWatchSource = async row => {
+  try {
+    await ElMessageBox.confirm(`确定要删除 “${row.platform_name}” 的观看来源吗？`, '提示', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    const res = await request.delete(`/admin/movie/watch-source/${row.id}`)
+    if (res.code === 200) {
+      ElMessage.success('删除成功')
+      getWatchSources()
+    } else {
+      ElMessage.error(res.msg || '删除失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除观看来源失败', error)
+      ElMessage.error('删除失败')
+    }
   }
 }
 
@@ -1234,7 +1459,7 @@ onMounted(async () => {
 }
 
 .table-wrapper--movies :deep(.el-table) {
-  min-width: 940px;
+  min-width: 1100px;
 }
 
 .table-wrapper--users :deep(.el-table) {
@@ -1243,6 +1468,10 @@ onMounted(async () => {
 
 .table-wrapper--comments :deep(.el-table) {
   min-width: 1080px;
+}
+
+.table-wrapper--watch-sources :deep(.el-table) {
+  min-width: 860px;
 }
 
 .admin-table {
@@ -1322,6 +1551,59 @@ onMounted(async () => {
   margin-top: 16px;
 }
 
+.watch-source-admin {
+  display: grid;
+  gap: 16px;
+}
+
+.watch-source-admin__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(247, 251, 251, 0.86);
+}
+
+.watch-source-admin__head strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--color-primary-strong);
+  font-size: 16px;
+}
+
+.watch-source-admin__head span {
+  color: var(--color-text-soft);
+  font-size: 13px;
+}
+
+.watch-source-form-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid rgba(22, 107, 117, 0.12);
+  border-radius: 18px;
+  background: rgba(247, 251, 251, 0.88);
+}
+
+.watch-source-form-card__title {
+  color: var(--color-primary-strong);
+  font-weight: 700;
+}
+
+.watch-source-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.watch-source-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 @media (max-width: 1180px) {
   .admin-shell {
     grid-template-columns: 1fr;
@@ -1381,6 +1663,16 @@ onMounted(async () => {
 
   .admin-toolbar__actions .el-button {
     flex: 1;
+  }
+
+  .watch-source-admin__head,
+  .watch-source-form-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .watch-source-form-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

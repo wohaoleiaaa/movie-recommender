@@ -94,6 +94,42 @@
         </section>
 
         <section class="surface-panel section-shell">
+          <SectionHeader title="观看方式" :subtitle="watchSourcesSubtitle" />
+
+          <div v-loading="watchSourcesLoading" class="watch-options">
+            <div v-if="watchSources.length" class="watch-provider-state">
+              <div class="watch-region-banner">
+                <span>已配置 {{ watchSources.length }} 个观看入口</span>
+                <small>由后台手动维护，平台片源可能随版权变化</small>
+              </div>
+
+              <div class="provider-grid">
+                <button
+                  v-for="source in watchSources"
+                  :key="source.id"
+                  type="button"
+                  class="provider-card"
+                  @click="openExternal(source.platform_url)"
+                >
+                  <span class="provider-logo provider-logo--text">
+                    {{ source.platform_name?.slice(0, 1) || '看' }}
+                  </span>
+                  <span class="provider-copy">
+                    <strong>{{ sourceActionText(source) }}</strong>
+                    <small>{{ source.note || sourceTypeLabel(source.source_type) }}</small>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div v-else class="watch-empty">
+              <strong>暂无可用观看入口</strong>
+              <p>后台还没有为这部电影配置观看来源。</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="surface-panel section-shell">
           <SectionHeader title="相关电影" />
           <div v-if="similarMovies.length" class="movie-grid">
             <MovieCard
@@ -271,6 +307,8 @@ const externalReviewPage = ref(1)
 const externalReviewTotal = ref(0)
 const externalReviewLanguage = ref('zh-CN')
 const externalReviewsLoading = ref(false)
+const watchSourcesLoading = ref(false)
+const watchSources = ref([])
 const commentContent = ref('')
 const ratingDialogVisible = ref(false)
 const userRating = ref(0)
@@ -280,6 +318,12 @@ const externalReviewHint = computed(() => {
     return '优先展示中文影评'
   }
   return '当前暂无中文影评，已展示其他语种'
+})
+
+const watchSourcesSubtitle = computed(() => {
+  if (watchSourcesLoading.value) return '正在读取后台维护的观看来源'
+  if (watchSources.value.length) return '点击平台入口后会打开对应网站'
+  return '暂无可用观看入口'
 })
 
 const goBack = () => {
@@ -397,6 +441,46 @@ const getExternalReviews = async (page = externalReviewPage.value) => {
   }
 }
 
+const getWatchSources = async () => {
+  const movieId = route.params.id
+  if (!movieId) return
+
+  watchSourcesLoading.value = true
+  try {
+    const res = await request.get(`/movie/watch-sources/${movieId}`)
+    if (res.code === 200) {
+      watchSources.value = res.data || []
+      return
+    }
+    watchSources.value = []
+  } catch (error) {
+    console.error('获取观看方式失败', error)
+    watchSources.value = []
+  } finally {
+    watchSourcesLoading.value = false
+  }
+}
+
+const sourceTypeLabel = type => {
+  const map = {
+    watch: '直接播放页',
+    search: '平台搜索页',
+    homepage: '平台官网'
+  }
+  return map[type] || '观看入口'
+}
+
+const sourceActionText = source => {
+  if (source.source_type === 'watch') return `去 ${source.platform_name} 观看`
+  if (source.source_type === 'homepage') return `访问 ${source.platform_name}`
+  return `去 ${source.platform_name} 搜索`
+}
+
+const openExternal = url => {
+  if (!url) return
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
 const toggleFavorite = async () => {
   try {
     const res = await request.post('/interact/favorite/toggle', { movie_id: movie.value.movie_id })
@@ -474,6 +558,7 @@ watch(
     commentPage.value = 1
     externalReviewPage.value = 1
     getMovieDetail()
+    getWatchSources()
     getSimilarMovies()
     getExternalReviews()
     getComments()
@@ -490,6 +575,7 @@ onMounted(async () => {
 
   userInfo.value = user
   getMovieDetail()
+  getWatchSources()
   getSimilarMovies()
   getExternalReviews()
   getComments()
@@ -641,6 +727,131 @@ onMounted(async () => {
   line-height: 1.9;
 }
 
+.watch-options {
+  min-height: 120px;
+  display: grid;
+  gap: 16px;
+}
+
+.watch-provider-state {
+  display: grid;
+  gap: 16px;
+}
+
+.watch-region-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--color-primary-soft);
+}
+
+.watch-region-banner span {
+  color: var(--color-primary-strong);
+  font-weight: 700;
+}
+
+.watch-region-banner small {
+  color: var(--color-text-soft);
+}
+
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.provider-card {
+  border: 1px solid rgba(22, 107, 117, 0.12);
+  min-height: 82px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.74);
+  color: var(--color-text);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.provider-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(22, 107, 117, 0.28);
+  box-shadow: var(--shadow-card);
+}
+
+.provider-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.provider-logo {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(22, 107, 117, 0.95), rgba(16, 78, 86, 0.92));
+  color: #fff;
+  font-weight: 800;
+}
+
+.provider-logo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.provider-copy {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.provider-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-primary-strong);
+}
+
+.provider-copy small {
+  color: var(--color-text-soft);
+}
+
+.watch-fallback-card,
+.watch-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.watch-fallback-card strong,
+.watch-empty strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--color-primary-strong);
+  font-size: 18px;
+}
+
+.watch-fallback-card p,
+.watch-empty p {
+  margin: 0;
+  color: var(--color-text-soft);
+  line-height: 1.7;
+}
+
 .movie-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -780,6 +991,10 @@ onMounted(async () => {
   .movie-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .provider-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 1024px) {
@@ -793,6 +1008,17 @@ onMounted(async () => {
 @media (max-width: 640px) {
   .movie-grid {
     grid-template-columns: 1fr;
+  }
+
+  .provider-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .watch-region-banner,
+  .watch-fallback-card,
+  .watch-empty {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 </style>
