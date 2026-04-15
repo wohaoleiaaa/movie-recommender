@@ -187,6 +187,7 @@ const searchPageSize = 20
 const searchHasSearched = ref(false)
 const hotMovies = ref([])
 const newMovies = ref([])
+const randomMovies = ref([])
 const recommendPreview = ref([])
 const heroBatchMovies = ref([])
 const activeContentTab = ref('forYou')
@@ -199,6 +200,7 @@ const HERO_BATCH_SIZE = 5
 const CONTENT_BATCH_SIZE = 12
 const HOT_POOL_SIZE = 60
 const LATEST_POOL_SIZE = 60
+const RANDOM_POOL_SIZE = 60
 const FOR_YOU_POOL_SIZE = 60
 
 const userSignalCount = computed(
@@ -228,7 +230,8 @@ const forYouMovies = computed(() => {
 const contentTabs = [
   { key: 'forYou', label: '为你推荐' },
   { key: 'hot', label: '热门电影' },
-  { key: 'latest', label: '最新电影' }
+  { key: 'latest', label: '最新电影' },
+  { key: 'random', label: '随机电影' }
 ]
 
 const contentMetaMap = {
@@ -249,6 +252,12 @@ const contentMetaMap = {
     badge: '新入库',
     emptyTitle: '暂时没有最新入库数据',
     emptyDescription: '可以先浏览热门或个性化推荐内容。'
+  },
+  random: {
+    title: '随便看看',
+    badge: '随机',
+    emptyTitle: '暂时没有随机电影',
+    emptyDescription: '稍后刷新再试，或者先浏览其它片单。'
   }
 }
 
@@ -260,6 +269,8 @@ const currentContentSource = computed(() => {
       return hotMovies.value
     case 'latest':
       return newMovies.value
+    case 'random':
+      return randomMovies.value
     default:
       return forYouMovies.value
   }
@@ -352,6 +363,9 @@ const handleContentRefresh = async () => {
   if (activeContentTab.value === 'latest' && newMovies.value.length <= CONTENT_BATCH_SIZE) {
     await getNewMovies()
   }
+  if (activeContentTab.value === 'random') {
+    await getRandomMovies()
+  }
   if (activeContentTab.value === 'forYou' && forYouMovies.value.length <= CONTENT_BATCH_SIZE) {
     await getRecommendPreview()
   }
@@ -377,6 +391,15 @@ const getNewMovies = async () => {
   })
   if (res.code === 200) {
     newMovies.value = res.data.list || []
+  }
+}
+
+const getRandomMovies = async () => {
+  const res = await request.get('/movie/list', {
+    params: { page: 1, page_size: RANDOM_POOL_SIZE, sort: 'random' }
+  })
+  if (res.code === 200) {
+    randomMovies.value = res.data.list || []
   }
 }
 
@@ -479,7 +502,7 @@ onMounted(async () => {
   userInfo.value = user
   loading.value = true
 
-  Promise.all([getHotMovies(), getNewMovies(), getRecommendPreview(), getStats()])
+  Promise.all([getHotMovies(), getNewMovies(), getRandomMovies(), getRecommendPreview(), getStats()])
     .catch(error => {
       console.error('加载首页数据失败', error)
       ElMessage.error('首页数据加载失败')
@@ -499,7 +522,10 @@ onUnmounted(() => {
   if (hourTimer) clearInterval(hourTimer)
 })
 
-watch(activeContentTab, () => {
+watch(activeContentTab, async tab => {
+  if (tab === 'random' && !randomMovies.value.length) {
+    await getRandomMovies()
+  }
   refreshContentBatch()
 })
 </script>
@@ -691,8 +717,8 @@ watch(activeContentTab, () => {
 
 .content-tabbar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
   padding: 8px;
   position: sticky;
   top: 8px;
@@ -791,7 +817,7 @@ watch(activeContentTab, () => {
   }
 
   .content-tabbar {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     position: static;
   }
 

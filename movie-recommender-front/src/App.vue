@@ -8,6 +8,7 @@
         <div v-if="!Component" class="route-fallback">页面加载中...</div>
       </router-view>
     </div>
+    <el-backtop :right="32" :bottom="32" class="global-backtop" />
   </div>
 </template>
 
@@ -18,8 +19,23 @@
 .app-shell {
   position: relative;
   min-height: 100vh;
-  overflow: hidden;
+  overflow-x: hidden;
   isolation: isolate;
+}
+
+:deep(.global-backtop) {
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(22, 107, 117, 0.18);
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: #fff;
+  box-shadow: 0 14px 32px rgba(16, 78, 86, 0.22);
+}
+
+:deep(.global-backtop:hover) {
+  background: var(--color-primary-strong);
+  color: #fff;
 }
 
 .app-shell__glow {
@@ -56,5 +72,14 @@
   place-items: center;
   color: rgba(31, 35, 40, 0.7);
   font-size: 14px;
+}
+
+@media (max-width: 767px) {
+  :deep(.global-backtop) {
+    right: 18px !important;
+    bottom: 20px !important;
+    width: 42px;
+    height: 42px;
+  }
 }
 </style>

@@ -158,6 +158,8 @@ def get_movie_list():
             order_sql = "create_time DESC, movie_id DESC"
         elif sort == "hot":
             order_sql = "rating_count DESC, avg_rating DESC, movie_id DESC"
+        elif sort == "random":
+            order_sql = "RAND()"
 
         cursor.execute(f"SELECT COUNT(*) AS total FROM movie WHERE {where_sql}", params)
         total = cursor.fetchone()["total"]
