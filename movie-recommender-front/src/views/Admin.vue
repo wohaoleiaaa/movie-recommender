@@ -154,6 +154,38 @@
                 </template>
               </el-input>
 
+              <el-select
+                v-model="movieGenreFilter"
+                class="toolbar__select toolbar__select--genre"
+                placeholder="筛选类型"
+                filterable
+                @change="handleMovieFilterChange"
+              >
+                <el-option label="全部类型" value="all" />
+                <el-option
+                  v-for="genre in movieFilterOptions.genres"
+                  :key="genre"
+                  :label="genre"
+                  :value="genre"
+                />
+              </el-select>
+
+              <el-select
+                v-model="movieYearFilter"
+                class="toolbar__select toolbar__select--year"
+                placeholder="筛选年份"
+                filterable
+                @change="handleMovieFilterChange"
+              >
+                <el-option label="全部年份" value="all" />
+                <el-option
+                  v-for="year in movieFilterOptions.years"
+                  :key="year"
+                  :label="year"
+                  :value="year"
+                />
+              </el-select>
+
               <div class="admin-toolbar__actions">
                 <el-button plain @click="refreshCurrentList">
                   <el-icon><RefreshRight /></el-icon>
@@ -616,6 +648,12 @@ const moviePage = ref(1)
 const moviePageSize = ref(10)
 const movieTotal = ref(0)
 const movieSearchKeyword = ref('')
+const movieGenreFilter = ref('all')
+const movieYearFilter = ref('all')
+const movieFilterOptions = ref({
+  genres: [],
+  years: []
+})
 const movieDialogVisible = ref(false)
 const isEditMovie = ref(false)
 const movieForm = ref({
@@ -733,6 +771,11 @@ const handleMovieSearch = () => {
   getMovies()
 }
 
+const handleMovieFilterChange = () => {
+  moviePage.value = 1
+  getMovies()
+}
+
 const getDashboardStats = async () => {
   loading.value = true
   try {
@@ -758,7 +801,9 @@ const getMovies = async () => {
       params: {
         page: moviePage.value,
         page_size: moviePageSize.value,
-        keyword: movieSearchKeyword.value
+        keyword: movieSearchKeyword.value,
+        genre: movieGenreFilter.value,
+        year: movieYearFilter.value
       }
     })
 
@@ -842,6 +887,20 @@ const toggleMovieStatus = async row => {
   } catch (error) {
     console.error('切换电影状态失败', error)
     ElMessage.error('状态更新失败')
+  }
+}
+
+const getMovieFilterOptions = async () => {
+  try {
+    const res = await request.get('/admin/movie/filter-options')
+    if (res.code === 200) {
+      movieFilterOptions.value = {
+        genres: res.data?.genres || [],
+        years: res.data?.years || []
+      }
+    }
+  } catch (error) {
+    console.error('获取电影筛选项失败', error)
   }
 }
 
@@ -1151,6 +1210,7 @@ onMounted(async () => {
   }
 
   getDashboardStats()
+  getMovieFilterOptions()
 })
 </script>
 
@@ -1442,6 +1502,14 @@ onMounted(async () => {
 .toolbar__select {
   width: 142px;
   min-width: 0;
+}
+
+.toolbar__select--genre {
+  width: 156px;
+}
+
+.toolbar__select--year {
+  width: 132px;
 }
 
 .admin-toolbar__actions {
