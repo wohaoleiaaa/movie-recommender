@@ -44,6 +44,71 @@ def _fetch_movies_in_order(movie_ids, extra_fields=None):
     return [movie_map[movie_id] for movie_id in movie_ids if movie_id in movie_map]
 
 
+def _fetch_user_implicit_feedback(user_id, history_limit=None):
+    """Load active favorite movies and recent active browse history for one user."""
+    history_limit = history_limit or engine.RECENT_HISTORY_LIMIT
+
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    try:
+        cursor.execute(
+            """
+            SELECT f.movie_id
+            FROM user_favorite f
+            JOIN movie m ON f.movie_id = m.movie_id
+            WHERE f.user_id = %s AND m.status = 1
+            ORDER BY f.create_time DESC
+            """,
+            (user_id,),
+        )
+        favorite_movie_ids = [row["movie_id"] for row in cursor.fetchall()]
+
+        cursor.execute(
+            """
+            SELECT h.movie_id, MAX(h.view_time) AS last_view_time
+            FROM user_history h
+            JOIN movie m ON h.movie_id = m.movie_id
+            WHERE h.user_id = %s AND m.status = 1
+            GROUP BY h.movie_id
+            ORDER BY last_view_time DESC
+            LIMIT %s
+            """,
+            (user_id, history_limit),
+        )
+        history_movie_ids = [row["movie_id"] for row in cursor.fetchall()]
+    finally:
+        cursor.close()
+        conn.close()
+
+    return favorite_movie_ids, history_movie_ids
+
+
+def _build_user_content_context(user_id, ratings_df):
+    """
+    Build dynamic content seeds for one request.
+
+    Ratings stay as explicit feedback for CF/SVD and remain the main strong signal.
+    Favorites and recent browse history are only used as implicit signals to enrich
+    content-based recommendation. Comments are not used directly because the current
+    version does not perform sentiment analysis on comment text.
+    """
+    favorite_movie_ids, history_movie_ids = _fetch_user_implicit_feedback(user_id)
+    content_seed_weights = engine.build_content_seed_weights(
+        user_id=user_id,
+        ratings_df=ratings_df,
+        favorite_movie_ids=favorite_movie_ids,
+        history_movie_ids=history_movie_ids,
+    )
+
+    exclude_movie_ids = set(
+        ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist()
+    )
+    exclude_movie_ids.update(favorite_movie_ids)
+    exclude_movie_ids.update(history_movie_ids)
+
+    return content_seed_weights, exclude_movie_ids
+
+
 @recommend_bp.route("/hybrid", methods=["GET"])
 @login_required
 def get_hybrid_recommend():
@@ -55,10 +120,23 @@ def get_hybrid_recommend():
         state = engine.get_state()
         ratings_df = state["ratings"]
         user_rating_count = len(ratings_df[ratings_df["user_id"] == user_id])
-        if user_rating_count == 0:
+        content_seed_weights, exclude_movie_ids = _build_user_content_context(
+            user_id, ratings_df
+        )
+
+        if user_rating_count == 0 and not content_seed_weights:
             return get_hot_recommend()
 
-        top_movie_ids = engine.hybrid_recommend(user_id=user_id, top_n=top_n, state=state)
+        top_movie_ids = engine.hybrid_recommend(
+            user_id=user_id,
+            top_n=top_n,
+            state=state,
+            content_seed_weights=content_seed_weights,
+            exclude_movie_ids=exclude_movie_ids,
+        )
+        if not top_movie_ids:
+            return get_hot_recommend()
+
         rec_result = _fetch_movies_in_order(top_movie_ids, extra_fields=["release_date"])
 
         return jsonify(
@@ -167,33 +245,21 @@ def get_content_recommend():
     try:
         state = engine.get_state()
         ratings_df = state["ratings"]
-        movies_df = state["movies"]
-        content_sim_matrix_arr = state["content_sim_matrix"]
-        content_movie_id_to_idx_map = state["content_movie_id_to_idx"]
-        user_likes = ratings_df[(ratings_df["user_id"] == user_id) & (ratings_df["rating"] >= 4.0)]
+        content_seed_weights, exclude_movie_ids = _build_user_content_context(
+            user_id, ratings_df
+        )
 
-        if len(user_likes) == 0:
+        if not content_seed_weights:
             return get_hot_recommend()
 
-        scores = np.zeros(len(movies_df))
-        for _, row in user_likes.iterrows():
-            movie_id = row["movie_id"]
-            rating = row["rating"]
-            if movie_id in content_movie_id_to_idx_map:
-                idx = content_movie_id_to_idx_map[movie_id]
-                scores += content_sim_matrix_arr[idx] * rating
-
-        movie_scores = list(enumerate(scores))
-        movie_scores = sorted(movie_scores, key=lambda item: item[1], reverse=True)
-
-        watched_movies = ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist()
-        recommend_ids = []
-        for idx, score in movie_scores:
-            movie_id = movies_df.iloc[idx]["movie_id"]
-            if movie_id not in watched_movies and score > 0:
-                recommend_ids.append(movie_id)
-            if len(recommend_ids) >= top_n:
-                break
+        recommend_ids = engine.get_content_recommendations(
+            seed_movie_weights=content_seed_weights,
+            top_n=top_n,
+            exclude_movie_ids=exclude_movie_ids,
+            state=state,
+        )
+        if not recommend_ids:
+            return get_hot_recommend()
 
         rec_movies = _fetch_movies_in_order(recommend_ids)
 

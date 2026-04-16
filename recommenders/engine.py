@@ -11,7 +11,16 @@ from sklearn.metrics.pairwise import cosine_similarity
 from db import get_sqlalchemy_engine
 
 
-movies = pd.DataFrame(columns=["movie_id", "title", "genres"])
+POSITIVE_PREFERENCE_RATING = 7.0
+EXPLICIT_FEEDBACK_WEIGHT = 1.0
+FAVORITE_FEEDBACK_WEIGHT = 0.8
+RECENT_HISTORY_LIMIT = 10
+HISTORY_FEEDBACK_MAX_WEIGHT = 0.5
+HISTORY_FEEDBACK_MIN_WEIGHT = 0.3
+
+movies = pd.DataFrame(
+    columns=["movie_id", "title", "genres", "director", "actors", "description"]
+)
 ratings = pd.DataFrame(columns=["user_id", "movie_id", "rating"])
 tags = pd.DataFrame(columns=["user_id", "movie_id", "tag"])
 
@@ -29,10 +38,10 @@ _state_lock = RLock()
 
 
 def _load_movies(sql_engine):
-    """仅加载当前可展示的电影，避免下架电影继续参与推荐。"""
+    """仅加载当前可展示电影的推荐特征字段。"""
     return pd.read_sql(
         """
-        SELECT movie_id, title, genres
+        SELECT movie_id, title, genres, director, actors, description
         FROM movie
         WHERE status = 1
         """,
@@ -49,6 +58,64 @@ def _load_tags(sql_engine):
     if has_tags:
         return pd.read_sql("SELECT user_id, movie_id, tag FROM movie_tag", sql_engine)
     return pd.DataFrame(columns=["user_id", "movie_id", "tag"])
+
+
+def _normalize_content_text(value):
+    """统一清洗内容字段里的常见分隔符和空白字符。"""
+    if pd.isna(value):
+        return ""
+
+    text = str(value).strip()
+    if not text:
+        return ""
+
+    for old, new in (
+        ("|", " "),
+        ("/", " "),
+        (",", " "),
+        ("，", " "),
+        ("、", " "),
+        ("\n", " "),
+        ("\r", " "),
+        ("\t", " "),
+    ):
+        text = text.replace(old, new)
+
+    return " ".join(text.split())
+
+
+def _repeat_weighted_text(text, repeat_count):
+    """通过重复拼接实现轻量字段加权。"""
+    if not text or repeat_count <= 0:
+        return ""
+    return " ".join([text] * repeat_count)
+
+
+def _build_movie_content(row):
+    """
+    构建电影内容特征文本。
+
+    当前版本只使用稳定元数据字段：
+    - genres
+    - director
+    - actors
+    - description
+
+    movie_tag 暂时保留为后续扩展点，本版本不接入推荐逻辑。
+    """
+    genres_text = _normalize_content_text(row.get("genres"))
+    director_text = _normalize_content_text(row.get("director"))
+    actors_text = _normalize_content_text(row.get("actors"))
+    description_text = _normalize_content_text(row.get("description"))
+
+    parts = [
+        _repeat_weighted_text(genres_text, 3),
+        _repeat_weighted_text(director_text, 2),
+        _repeat_weighted_text(actors_text, 1),
+        _repeat_weighted_text(description_text, 1),
+    ]
+
+    return " ".join(part for part in parts if part)
 
 
 def _build_rating_models(ratings_df):
@@ -110,7 +177,7 @@ def _build_rating_models(ratings_df):
 
 
 def _build_content_model(movies_df):
-    """根据电影类型字段构建内容相似度矩阵。"""
+    """基于多维内容特征构建内容相似度矩阵。"""
     if len(movies_df) == 0:
         return {
             "movies": movies_df,
@@ -119,7 +186,16 @@ def _build_content_model(movies_df):
         }
 
     movies_df = movies_df.copy()
-    movies_df["content"] = movies_df["genres"].fillna("").str.replace("|", " ", regex=False)
+    movies_df["content"] = movies_df.apply(_build_movie_content, axis=1)
+    if not movies_df["content"].str.strip().any():
+        return {
+            "movies": movies_df,
+            "content_sim_matrix": np.zeros((len(movies_df), len(movies_df))),
+            "content_movie_id_to_idx": pd.Series(
+                movies_df.index, index=movies_df["movie_id"]
+            ).to_dict(),
+        }
+
     tfidf = TfidfVectorizer(stop_words="english")
     tfidf_matrix = tfidf.fit_transform(movies_df["content"])
 
@@ -128,6 +204,111 @@ def _build_content_model(movies_df):
         "content_sim_matrix": cosine_similarity(tfidf_matrix, tfidf_matrix),
         "content_movie_id_to_idx": pd.Series(movies_df.index, index=movies_df["movie_id"]).to_dict(),
     }
+
+
+def _add_seed_weight(seed_weights, movie_id, weight):
+    """Accumulate one positive feedback weight into the seed map."""
+    if movie_id is None or weight <= 0:
+        return
+    seed_weights[movie_id] = seed_weights.get(movie_id, 0.0) + float(weight)
+
+
+def _build_history_seed_weights(history_movie_ids):
+    """Assign recency-aware weights to recent browse history."""
+    history_movie_ids = [movie_id for movie_id in history_movie_ids if movie_id is not None]
+    if not history_movie_ids:
+        return []
+
+    if len(history_movie_ids) == 1:
+        return [(history_movie_ids[0], HISTORY_FEEDBACK_MAX_WEIGHT)]
+
+    step = (HISTORY_FEEDBACK_MAX_WEIGHT - HISTORY_FEEDBACK_MIN_WEIGHT) / (
+        len(history_movie_ids) - 1
+    )
+    weighted_history = []
+    for idx, movie_id in enumerate(history_movie_ids):
+        weight = HISTORY_FEEDBACK_MAX_WEIGHT - idx * step
+        weighted_history.append((movie_id, weight))
+    return weighted_history
+
+
+def build_content_seed_weights(
+    user_id,
+    ratings_df,
+    favorite_movie_ids=None,
+    history_movie_ids=None,
+):
+    """
+    Build content seeds from explicit and implicit feedback.
+
+    Explicit feedback:
+    - high ratings
+
+    Implicit feedback:
+    - favorites
+    - recent browse history
+
+    Comments are intentionally excluded from direct recommendation scoring.
+    Without sentiment analysis, comment text cannot be safely treated as a
+    stable positive preference signal.
+    """
+    seed_weights = {}
+
+    user_likes = ratings_df[
+        (ratings_df["user_id"] == user_id)
+        & (ratings_df["rating"] >= POSITIVE_PREFERENCE_RATING)
+    ]
+    for movie_id in user_likes["movie_id"].tolist():
+        _add_seed_weight(seed_weights, movie_id, EXPLICIT_FEEDBACK_WEIGHT)
+
+    for movie_id in favorite_movie_ids or []:
+        _add_seed_weight(seed_weights, movie_id, FAVORITE_FEEDBACK_WEIGHT)
+
+    for movie_id, weight in _build_history_seed_weights(history_movie_ids or []):
+        _add_seed_weight(seed_weights, movie_id, weight)
+
+    return seed_weights
+
+
+def get_content_scores(seed_movie_weights, state=None):
+    """Score active movies with the cached content similarity matrix."""
+    state = state or get_state()
+    movies_df = state["movies"]
+    content_sim_matrix_arr = state["content_sim_matrix"]
+    content_movie_id_to_idx_map = state["content_movie_id_to_idx"]
+
+    scores = pd.Series(0.0, index=movies_df["movie_id"], dtype=float)
+    if len(movies_df) == 0 or len(content_sim_matrix_arr) == 0 or not seed_movie_weights:
+        return scores
+
+    raw_scores = np.zeros(len(movies_df))
+    for movie_id, weight in seed_movie_weights.items():
+        if movie_id not in content_movie_id_to_idx_map or weight <= 0:
+            continue
+        idx = content_movie_id_to_idx_map[movie_id]
+        raw_scores += content_sim_matrix_arr[idx] * weight
+
+    scores = pd.Series(raw_scores, index=movies_df["movie_id"], dtype=float)
+    if scores.max() > scores.min():
+        scores = (scores - scores.min()) / (scores.max() - scores.min() + 1e-8)
+    elif scores.max() > 0:
+        scores = scores / (scores.max() + 1e-8)
+
+    return scores
+
+
+def get_content_recommendations(
+    seed_movie_weights,
+    top_n=10,
+    exclude_movie_ids=None,
+    state=None,
+):
+    """Return ranked content recommendation ids."""
+    scores = get_content_scores(seed_movie_weights, state=state)
+    if exclude_movie_ids:
+        scores = scores.drop(list(set(exclude_movie_ids)), errors="ignore")
+    scores = scores[scores > 0]
+    return scores.sort_values(ascending=False).head(top_n).index.tolist()
 
 
 def _build_state(movies_df, ratings_df, tags_df):
@@ -225,7 +406,13 @@ def refresh_all():
         return False
 
 
-def hybrid_recommend(user_id, top_n=10, state=None):
+def hybrid_recommend(
+    user_id,
+    top_n=10,
+    state=None,
+    content_seed_weights=None,
+    exclude_movie_ids=None,
+):
     """按原有权重融合协同过滤、矩阵分解和内容推荐得分。"""
     state = state or get_state()
     movies_df = state["movies"]
@@ -234,9 +421,6 @@ def hybrid_recommend(user_id, top_n=10, state=None):
     item_sim_matrix_arr = state["item_sim_matrix"]
     item_movie_id_to_idx_map = state["item_movie_id_to_idx"]
     svd_pred_df_local = state["svd_pred_df"]
-    content_sim_matrix_arr = state["content_sim_matrix"]
-    content_movie_id_to_idx_map = state["content_movie_id_to_idx"]
-
     if len(movies_df) == 0:
         return []
 
@@ -276,21 +460,9 @@ def hybrid_recommend(user_id, top_n=10, state=None):
         if s_svd.max() > s_svd.min():
             s_svd = (s_svd - s_svd.min()) / (s_svd.max() - s_svd.min() + 1e-8)
 
-    s_content = pd.Series(0.0, index=movies_df["movie_id"])
-    user_likes = ratings_df[(ratings_df["user_id"] == user_id) & (ratings_df["rating"] >= 4.0)]
-    if len(user_likes) > 0 and len(content_sim_matrix_arr) > 0:
-        scores = np.zeros(len(movies_df))
-        for _, row in user_likes.iterrows():
-            movie_id = row["movie_id"]
-            rating = row["rating"]
-            if movie_id in content_movie_id_to_idx_map:
-                idx = content_movie_id_to_idx_map[movie_id]
-                scores += content_sim_matrix_arr[idx] * rating
-        s_content = pd.Series(scores, index=movies_df["movie_id"])
-        if s_content.max() > 0:
-            s_content = (s_content - s_content.min()) / (
-                s_content.max() - s_content.min() + 1e-8
-            )
+    if content_seed_weights is None:
+        content_seed_weights = build_content_seed_weights(user_id, ratings_df)
+    s_content = get_content_scores(content_seed_weights, state=state)
 
     final_scores = pd.Series(0.0, index=movies_df["movie_id"])
     for movie_id in movies_df["movie_id"]:
@@ -303,8 +475,9 @@ def hybrid_recommend(user_id, top_n=10, state=None):
             score += s_content[movie_id] * w_content
         final_scores[movie_id] = score
 
-    watched_movie_ids = ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist()
-    final_scores = final_scores.drop(watched_movie_ids, errors="ignore")
+    if exclude_movie_ids is None:
+        exclude_movie_ids = ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist()
+    final_scores = final_scores.drop(list(set(exclude_movie_ids)), errors="ignore")
     return final_scores.sort_values(ascending=False).head(top_n).index.tolist()
 
 

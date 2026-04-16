@@ -138,17 +138,22 @@ CREATE TABLE user_history (
 
 -- =============================================
 -- 8. 电影标签表 (movie_tag)
+-- 当前状态：预留表，当前版本暂未启用
+-- 说明：
+-- 1. 这张表原计划用于保存“用户给电影添加的自定义标签”
+-- 2. 当前项目中还没有对应的前后端功能，也没有接入推荐逻辑
+-- 3. 暂时保留表结构，后续如果要做标签匹配、用户画像或内容特征扩展，可继续使用
 -- =============================================
 DROP TABLE IF EXISTS movie_tag;
 CREATE TABLE movie_tag (
     id INT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
     user_id INT NOT NULL COMMENT '用户ID',
     movie_id INT NOT NULL COMMENT '电影ID',
-    tag VARCHAR(100) NOT NULL COMMENT '标签内容',
+    tag VARCHAR(100) NOT NULL COMMENT '标签内容（预留给用户自定义标签）',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     INDEX idx_movie_id (movie_id),
     INDEX idx_tag (tag)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='电影标签表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='电影标签表（预留，当前版本未启用）';
 
 -- =============================================
 -- 插入初始化账号
