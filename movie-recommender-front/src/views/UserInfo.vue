@@ -29,6 +29,26 @@
           />
 
           <section class="surface-panel section-shell">
+            <SectionHeader
+              title="偏好设置"
+              subtitle="这里保存的是你主动选择的长期偏好，会在冷启动、内容推荐和混合推荐中作为轻量加权使用。"
+            />
+
+            <PreferenceEditor
+              v-model="preferenceForm"
+              :genre-options="genreOptions"
+              :era-rule="preferenceForm.era_rule"
+              :disabled="preferenceSaving"
+            />
+
+            <div class="preference-actions">
+              <el-button type="primary" :loading="preferenceSaving" @click="savePreferenceSettings">
+                保存偏好设置
+              </el-button>
+            </div>
+          </section>
+
+          <section class="surface-panel section-shell">
             <SectionHeader title="行为概览" />
 
             <div class="stats-grid">
@@ -153,7 +173,7 @@
         </el-form-item>
         <el-form-item label="邮箱">
           <el-input :model-value="userInfo.email || '未设置'" disabled />
-          <div class="field-note">当前后端仅支持昵称修改，因此这里保留展示，不做虚假可编辑入口。</div>
+          <div class="field-note">当前后端仅支持昵称修改，因此这里保留展示，不做虚假的可编辑入口。</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -179,11 +199,13 @@ import PageContainer from '../components/layout/PageContainer.vue'
 import EmptyState from '../components/common/EmptyState.vue'
 import SectionHeader from '../components/common/SectionHeader.vue'
 import StatsCard from '../components/common/StatsCard.vue'
+import PreferenceEditor from '../components/preference/PreferenceEditor.vue'
 import MediaListItem from '../components/profile/MediaListItem.vue'
 import PreferenceInsight from '../components/profile/PreferenceInsight.vue'
 import ProfileSummary from '../components/profile/ProfileSummary.vue'
 import request from '../utils/request'
 import { loadUserInfo } from '../utils/auth'
+import { DEFAULT_PREFERENCE, getUserPreference, saveUserPreference } from '../utils/preference'
 
 const router = useRouter()
 
@@ -200,6 +222,9 @@ const favoriteTotal = ref(0)
 const histories = ref([])
 const historyPage = ref(1)
 const historyTotal = ref(0)
+const genreOptions = ref([])
+const preferenceForm = ref({ ...DEFAULT_PREFERENCE })
+const preferenceSaving = ref(false)
 const editDialogVisible = ref(false)
 const editForm = ref({
   nickname: ''
@@ -254,7 +279,7 @@ const activityHint = computed(() => {
 const preferenceSummary = computed(() => {
   const genres = topGenres.value.filter(item => item !== '待建立偏好')
   if (!genres.length) {
-    return '你的偏好还在建立中，先从评分和收藏开始。'
+    return '你的行为偏好还在建立中，先从评分和收藏开始。'
   }
 
   return `你最近更关注 ${genres.join('、')} 等题材。`
@@ -323,6 +348,43 @@ const getHistories = async () => {
   if (res.code === 200) {
     histories.value = res.data.list || []
     historyTotal.value = res.data.total || 0
+  }
+}
+
+const getGenreOptions = async () => {
+  try {
+    const res = await request.get('/movie/genres')
+    if (res.code === 200) {
+      genreOptions.value = res.data || []
+    }
+  } catch (error) {
+    console.error('获取电影类型失败', error)
+  }
+}
+
+const getPreferenceSettings = async () => {
+  try {
+    preferenceForm.value = await getUserPreference()
+  } catch (error) {
+    console.error('获取用户偏好失败', error)
+    preferenceForm.value = { ...DEFAULT_PREFERENCE }
+  }
+}
+
+const savePreferenceSettings = async () => {
+  preferenceSaving.value = true
+  try {
+    const savedPreference = await saveUserPreference({
+      ...preferenceForm.value,
+      onboarding_completed: 1
+    })
+    preferenceForm.value = savedPreference
+    ElMessage.success('偏好设置已保存')
+  } catch (error) {
+    console.error('保存用户偏好失败', error)
+    ElMessage.error(error.message || '保存偏好失败')
+  } finally {
+    preferenceSaving.value = false
   }
 }
 
@@ -401,7 +463,14 @@ onMounted(async () => {
   userInfo.value = user
   loading.value = true
 
-  Promise.all([getStats(), getRatings(), getFavorites(), getHistories()])
+  Promise.all([
+    getStats(),
+    getRatings(),
+    getFavorites(),
+    getHistories(),
+    getGenreOptions(),
+    getPreferenceSettings()
+  ])
     .catch(error => {
       console.error('初始化用户中心失败', error)
       ElMessage.error('用户中心数据加载失败')
@@ -429,6 +498,12 @@ onMounted(async () => {
 
 .profile-quick-link {
   justify-self: stretch;
+}
+
+.preference-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
 }
 
 .stats-grid {
@@ -507,6 +582,14 @@ onMounted(async () => {
 @media (max-width: 640px) {
   .stats-grid {
     grid-template-columns: 1fr;
+  }
+
+  .preference-actions {
+    justify-content: stretch;
+  }
+
+  .preference-actions .el-button {
+    width: 100%;
   }
 }
 </style>

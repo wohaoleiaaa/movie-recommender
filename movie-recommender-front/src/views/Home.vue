@@ -41,7 +41,12 @@
               </div>
 
               <div v-if="heroBatchMovies.length" class="hero-reco-row">
-                <article v-for="movie in heroBatchMovies" :key="movie.movie_id" class="hero-reco-tile" @click="goToMovie(movie.movie_id)">
+                <article
+                  v-for="movie in heroBatchMovies"
+                  :key="movie.movie_id"
+                  class="hero-reco-tile"
+                  @click="goToMovie(movie.movie_id)"
+                >
                   <img v-if="movie.poster_url" :src="movie.poster_url" :alt="movie.title" />
                   <div v-else class="hero-reco-tile__placeholder">{{ movie.title?.slice(0, 2) || '电影' }}</div>
 
@@ -117,9 +122,7 @@
           </section>
 
           <section class="page-section surface-panel section-shell unified-content-panel">
-            <SectionHeader
-              :title="currentContentMeta.title"
-            >
+            <SectionHeader :title="currentContentMeta.title">
               <template #action>
                 <div class="content-actions">
                   <el-button plain @click="handleContentRefresh">换一批</el-button>
@@ -153,6 +156,37 @@
         </template>
       </div>
     </PageContainer>
+
+    <el-dialog
+      v-model="onboardingDialogVisible"
+      class="preference-onboarding-dialog"
+      width="760px"
+      :show-close="false"
+      :close-on-click-modal="false"
+      :close-on-press-escape="false"
+      destroy-on-close
+    >
+      <div class="onboarding-header">
+        <span>选择你的观影偏好</span>
+        <p>帮助我们更快为你推荐感兴趣的电影</p>
+      </div>
+
+      <PreferenceEditor
+        v-model="preferenceState"
+        :genre-options="genreOptions"
+        :era-rule="preferenceState.era_rule"
+        :disabled="preferenceSubmitting"
+      />
+
+      <template #footer>
+        <div class="onboarding-actions">
+          <el-button :disabled="preferenceSubmitting" @click="handleSkipOnboarding">跳过</el-button>
+          <el-button type="primary" :loading="preferenceSubmitting" @click="handleSaveOnboarding">
+            保存并继续
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -172,8 +206,10 @@ import PageContainer from '../components/layout/PageContainer.vue'
 import EmptyState from '../components/common/EmptyState.vue'
 import SectionHeader from '../components/common/SectionHeader.vue'
 import MovieCard from '../components/movie/MovieCard.vue'
+import PreferenceEditor from '../components/preference/PreferenceEditor.vue'
 import request from '../utils/request'
 import { loadUserInfo } from '../utils/auth'
+import { DEFAULT_PREFERENCE, getUserPreference, saveUserPreference } from '../utils/preference'
 
 const router = useRouter()
 
@@ -194,8 +230,13 @@ const activeContentTab = ref('forYou')
 const contentBatchMovies = ref([])
 const contentShowFull = ref(false)
 const stats = ref({})
+const genreOptions = ref([])
+const preferenceState = ref({ ...DEFAULT_PREFERENCE })
+const onboardingDialogVisible = ref(false)
+const preferenceSubmitting = ref(false)
 const currentHour = ref(new Date().getHours())
 let hourTimer = null
+
 const HERO_BATCH_SIZE = 5
 const CONTENT_BATCH_SIZE = 12
 const HOT_POOL_SIZE = 300
@@ -257,7 +298,7 @@ const contentMetaMap = {
     title: '随便看看',
     badge: '随机',
     emptyTitle: '暂时没有随机电影',
-    emptyDescription: '稍后刷新再试，或者先浏览其它片单。'
+    emptyDescription: '稍后刷新再试，或者先浏览其他片单。'
   }
 }
 
@@ -434,6 +475,73 @@ const getStats = async () => {
   }
 }
 
+const getGenreOptions = async () => {
+  try {
+    const res = await request.get('/movie/genres')
+    if (res.code === 200) {
+      genreOptions.value = res.data || []
+    }
+  } catch (error) {
+    console.error('获取电影类型失败', error)
+  }
+}
+
+const loadPreferenceState = async () => {
+  try {
+    const preference = await getUserPreference()
+    preferenceState.value = preference
+    onboardingDialogVisible.value = preference.needs_onboarding
+  } catch (error) {
+    console.error('获取用户偏好失败', error)
+    preferenceState.value = { ...DEFAULT_PREFERENCE }
+    onboardingDialogVisible.value = false
+  }
+}
+
+const refreshPreviewAfterPreferenceSaved = async () => {
+  await getRecommendPreview()
+  refreshHeroBatch()
+  if (activeContentTab.value === 'forYou') {
+    refreshContentBatch()
+  }
+}
+
+const persistPreference = async (payload, successMessage) => {
+  preferenceSubmitting.value = true
+  try {
+    const savedPreference = await saveUserPreference(payload)
+    preferenceState.value = savedPreference
+    onboardingDialogVisible.value = false
+    ElMessage.success(successMessage)
+    await refreshPreviewAfterPreferenceSaved()
+  } catch (error) {
+    console.error('保存用户偏好失败', error)
+    ElMessage.error(error.message || '保存偏好失败')
+  } finally {
+    preferenceSubmitting.value = false
+  }
+}
+
+const handleSaveOnboarding = async () => {
+  await persistPreference(
+    {
+      ...preferenceState.value,
+      onboarding_completed: 1
+    },
+    '观影偏好已保存'
+  )
+}
+
+const handleSkipOnboarding = async () => {
+  await persistPreference(
+    {
+      ...preferenceState.value,
+      onboarding_completed: 1
+    },
+    '已跳过首次偏好引导'
+  )
+}
+
 const searchMovies = async (page = 1) => {
   if (!searchKeyword.value.trim()) {
     ElMessage.warning('请输入搜索关键词')
@@ -509,7 +617,15 @@ onMounted(async () => {
   userInfo.value = user
   loading.value = true
 
-  Promise.all([getHotMovies(), getNewMovies(), getRandomMovies(), getRecommendPreview(), getStats()])
+  Promise.all([
+    getHotMovies(),
+    getNewMovies(),
+    getRandomMovies(),
+    getRecommendPreview(),
+    getStats(),
+    getGenreOptions(),
+    loadPreferenceState()
+  ])
     .catch(error => {
       console.error('加载首页数据失败', error)
       ElMessage.error('首页数据加载失败')
@@ -792,6 +908,40 @@ watch(activeContentTab, async tab => {
   margin-top: 22px;
 }
 
+.onboarding-header {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.onboarding-header span {
+  color: var(--color-primary-strong);
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.onboarding-header p {
+  margin: 0;
+  color: var(--color-text-soft);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.onboarding-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+:deep(.preference-onboarding-dialog) {
+  border-radius: 22px;
+  overflow: hidden;
+}
+
+:deep(.preference-onboarding-dialog .el-dialog__body) {
+  padding-top: 10px;
+}
+
 @media (max-width: 1200px) {
   .movie-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -840,6 +990,14 @@ watch(activeContentTab, async tab => {
 @media (max-width: 560px) {
   .movie-grid {
     grid-template-columns: 1fr;
+  }
+
+  .onboarding-actions {
+    width: 100%;
+  }
+
+  .onboarding-actions .el-button {
+    flex: 1;
   }
 }
 </style>

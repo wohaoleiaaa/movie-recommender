@@ -1,4 +1,4 @@
-"""推荐相关接口。"""
+"""Recommendation-related routes."""
 
 from flask import Blueprint, jsonify, request
 import numpy as np
@@ -7,13 +7,14 @@ import pymysql
 from db import get_db_connection
 from recommenders import engine
 from utils.auth import get_current_user, login_required
+from utils.preference import has_active_preference, serialize_user_preference
 
 
 recommend_bp = Blueprint("recommend", __name__)
 
 
 def _fetch_movies_in_order(movie_ids, extra_fields=None):
-    """按给定 movie_id 顺序返回仍可展示的电影详情。"""
+    """Return active movie details in the same order as movie_ids."""
     if not movie_ids:
         return []
 
@@ -44,8 +45,36 @@ def _fetch_movies_in_order(movie_ids, extra_fields=None):
     return [movie_map[movie_id] for movie_id in movie_ids if movie_id in movie_map]
 
 
+def _user_preference_table_exists(cursor):
+    cursor.execute("SHOW TABLES LIKE 'user_preference'")
+    return cursor.fetchone() is not None
+
+
+def _fetch_user_preference(user_id):
+    """Load the current user's saved preference or a default value."""
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    try:
+        if not _user_preference_table_exists(cursor):
+            return serialize_user_preference(None)
+
+        cursor.execute(
+            """
+            SELECT preferred_genres, era_preference, onboarding_completed
+            FROM user_preference
+            WHERE user_id = %s
+            """,
+            (user_id,),
+        )
+        row = cursor.fetchone()
+        return serialize_user_preference(row)
+    finally:
+        cursor.close()
+        conn.close()
+
+
 def _fetch_user_implicit_feedback(user_id, history_limit=None):
-    """Load active favorite movies and recent active browse history for one user."""
+    """Load active favorites and recent active browse history for one user."""
     history_limit = history_limit or engine.RECENT_HISTORY_LIMIT
 
     conn = get_db_connection()
@@ -85,12 +114,15 @@ def _fetch_user_implicit_feedback(user_id, history_limit=None):
 
 def _build_user_content_context(user_id, ratings_df):
     """
-    Build dynamic content seeds for one request.
+    Build one request's content seeds from explicit and implicit feedback.
 
-    Ratings stay as explicit feedback for CF/SVD and remain the main strong signal.
-    Favorites and recent browse history are only used as implicit signals to enrich
-    content-based recommendation. Comments are not used directly because the current
-    version does not perform sentiment analysis on comment text.
+    Ratings remain the explicit strong signal.
+    Favorites and recent history are only used as implicit signals to enrich
+    content-based recommendation.
+
+    Comments are intentionally not turned into recommendation scores yet.
+    Without sentiment analysis, comment text can be positive, negative or mixed,
+    so treating it as a direct preference signal would be noisy.
     """
     favorite_movie_ids, history_movie_ids = _fetch_user_implicit_feedback(user_id)
     content_seed_weights = engine.build_content_seed_weights(
@@ -100,19 +132,31 @@ def _build_user_content_context(user_id, ratings_df):
         history_movie_ids=history_movie_ids,
     )
 
-    exclude_movie_ids = set(
-        ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist()
-    )
+    exclude_movie_ids = set(ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist())
     exclude_movie_ids.update(favorite_movie_ids)
     exclude_movie_ids.update(history_movie_ids)
 
     return content_seed_weights, exclude_movie_ids
 
 
+def _get_preference_cold_start_movie_ids(user_preference, top_n, state, exclude_movie_ids=None):
+    """Use saved preferences to softly re-rank cold-start candidates."""
+    if not has_active_preference(user_preference):
+        return []
+
+    return engine.get_cold_start_recommendations(
+        top_n=top_n,
+        exclude_movie_ids=exclude_movie_ids,
+        state=state,
+        preferred_genres=user_preference["preferred_genres"],
+        era_preference=user_preference["era_preference"],
+    )
+
+
 @recommend_bp.route("/hybrid", methods=["GET"])
 @login_required
 def get_hybrid_recommend():
-    """融合三种推荐结果，并返回对应电影详情。"""
+    """Return hybrid recommendation results without changing the response shape."""
     user_id = get_current_user()["user_id"]
     top_n = request.args.get("top_n", 10, type=int)
 
@@ -120,11 +164,26 @@ def get_hybrid_recommend():
         state = engine.get_state()
         ratings_df = state["ratings"]
         user_rating_count = len(ratings_df[ratings_df["user_id"] == user_id])
-        content_seed_weights, exclude_movie_ids = _build_user_content_context(
-            user_id, ratings_df
-        )
+        user_preference = _fetch_user_preference(user_id)
+        content_seed_weights, exclude_movie_ids = _build_user_content_context(user_id, ratings_df)
 
         if user_rating_count == 0 and not content_seed_weights:
+            cold_start_ids = _get_preference_cold_start_movie_ids(
+                user_preference=user_preference,
+                top_n=top_n,
+                state=state,
+                exclude_movie_ids=exclude_movie_ids,
+            )
+            if cold_start_ids:
+                rec_result = _fetch_movies_in_order(cold_start_ids, extra_fields=["release_date"])
+                return jsonify(
+                    {
+                        "code": 200,
+                        "msg": "推荐成功",
+                        "data": rec_result,
+                        "is_cold_start": True,
+                    }
+                )
             return get_hot_recommend()
 
         top_movie_ids = engine.hybrid_recommend(
@@ -133,9 +192,20 @@ def get_hybrid_recommend():
             state=state,
             content_seed_weights=content_seed_weights,
             exclude_movie_ids=exclude_movie_ids,
+            preferred_genres=user_preference["preferred_genres"],
+            era_preference=user_preference["era_preference"],
         )
         if not top_movie_ids:
-            return get_hot_recommend()
+            cold_start_ids = _get_preference_cold_start_movie_ids(
+                user_preference=user_preference,
+                top_n=top_n,
+                state=state,
+                exclude_movie_ids=exclude_movie_ids,
+            )
+            if cold_start_ids:
+                top_movie_ids = cold_start_ids
+            else:
+                return get_hot_recommend()
 
         rec_result = _fetch_movies_in_order(top_movie_ids, extra_fields=["release_date"])
 
@@ -153,7 +223,7 @@ def get_hybrid_recommend():
 
 @recommend_bp.route("/hot", methods=["GET"])
 def get_hot_recommend():
-    """返回冷启动场景下使用的热门电影。"""
+    """Return the public hot movie list used by generic fallback flows."""
     top_n = request.args.get("top_n", 10, type=int)
 
     conn = get_db_connection()
@@ -180,7 +250,7 @@ def get_hot_recommend():
 
 @recommend_bp.route("/by-genre", methods=["GET"])
 def get_genre_recommend():
-    """返回指定类型下评分较高的电影。"""
+    """Return top movies from one genre."""
     genre = request.args.get("genre", "")
     top_n = request.args.get("top_n", 10, type=int)
 
@@ -211,7 +281,7 @@ def get_genre_recommend():
 
 @recommend_bp.route("/similar/<int:movie_id>", methods=["GET"])
 def get_similar_movies(movie_id):
-    """根据内容相似度矩阵返回相似电影。"""
+    """Return similar movies based on the content similarity matrix."""
     top_n = request.args.get("top_n", 6, type=int)
 
     try:
@@ -238,18 +308,26 @@ def get_similar_movies(movie_id):
 @recommend_bp.route("/content", methods=["GET"])
 @login_required
 def get_content_recommend():
-    """根据用户高评分电影返回内容相似的推荐结果。"""
+    """Return content recommendations enhanced by explicit and implicit feedback."""
     user_id = get_current_user()["user_id"]
     top_n = request.args.get("top_n", 10, type=int)
 
     try:
         state = engine.get_state()
         ratings_df = state["ratings"]
-        content_seed_weights, exclude_movie_ids = _build_user_content_context(
-            user_id, ratings_df
-        )
+        user_preference = _fetch_user_preference(user_id)
+        content_seed_weights, exclude_movie_ids = _build_user_content_context(user_id, ratings_df)
 
         if not content_seed_weights:
+            cold_start_ids = _get_preference_cold_start_movie_ids(
+                user_preference=user_preference,
+                top_n=top_n,
+                state=state,
+                exclude_movie_ids=exclude_movie_ids,
+            )
+            if cold_start_ids:
+                rec_movies = _fetch_movies_in_order(cold_start_ids)
+                return jsonify({"code": 200, "msg": "推荐成功", "data": rec_movies})
             return get_hot_recommend()
 
         recommend_ids = engine.get_content_recommendations(
@@ -257,9 +335,20 @@ def get_content_recommend():
             top_n=top_n,
             exclude_movie_ids=exclude_movie_ids,
             state=state,
+            preferred_genres=user_preference["preferred_genres"],
+            era_preference=user_preference["era_preference"],
         )
         if not recommend_ids:
-            return get_hot_recommend()
+            cold_start_ids = _get_preference_cold_start_movie_ids(
+                user_preference=user_preference,
+                top_n=top_n,
+                state=state,
+                exclude_movie_ids=exclude_movie_ids,
+            )
+            if cold_start_ids:
+                recommend_ids = cold_start_ids
+            else:
+                return get_hot_recommend()
 
         rec_movies = _fetch_movies_in_order(recommend_ids)
 
@@ -271,7 +360,7 @@ def get_content_recommend():
 @recommend_bp.route("/collaborative", methods=["GET"])
 @login_required
 def get_collaborative_recommend():
-    """基于物品的协同过滤推荐。"""
+    """Return item-based collaborative filtering recommendations."""
     user_id = get_current_user()["user_id"]
     top_n = request.args.get("top_n", 10, type=int)
 
@@ -323,7 +412,7 @@ def get_collaborative_recommend():
 @recommend_bp.route("/svd", methods=["GET"])
 @login_required
 def get_svd_recommend():
-    """基于矩阵分解的推荐结果。"""
+    """Return matrix factorization recommendations."""
     user_id = get_current_user()["user_id"]
     top_n = request.args.get("top_n", 10, type=int)
 

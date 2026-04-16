@@ -1,4 +1,4 @@
-"""供各推荐接口共享的推荐引擎状态。"""
+"""Shared recommendation engine state and helpers."""
 
 from threading import RLock
 
@@ -9,6 +9,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from db import get_sqlalchemy_engine
+from utils.preference import classify_movie_era, normalize_era_preference, split_preferred_genres
 
 
 POSITIVE_PREFERENCE_RATING = 7.0
@@ -17,9 +18,26 @@ FAVORITE_FEEDBACK_WEIGHT = 0.8
 RECENT_HISTORY_LIMIT = 10
 HISTORY_FEEDBACK_MAX_WEIGHT = 0.5
 HISTORY_FEEDBACK_MIN_WEIGHT = 0.3
+GENRE_MATCH_BOOST_PER_HIT = 0.12
+GENRE_MATCH_BOOST_CAP = 0.36
+ERA_PREFERENCE_WEIGHTS = {
+    "all": {"new": 1.0, "middle": 1.0, "old": 1.0},
+    "new": {"new": 1.22, "middle": 1.0, "old": 0.9},
+    "old": {"new": 0.9, "middle": 1.0, "old": 1.22},
+}
 
 movies = pd.DataFrame(
-    columns=["movie_id", "title", "genres", "director", "actors", "description"]
+    columns=[
+        "movie_id",
+        "title",
+        "genres",
+        "release_date",
+        "director",
+        "actors",
+        "description",
+        "avg_rating",
+        "rating_count",
+    ]
 )
 ratings = pd.DataFrame(columns=["user_id", "movie_id", "rating"])
 tags = pd.DataFrame(columns=["user_id", "movie_id", "tag"])
@@ -38,10 +56,11 @@ _state_lock = RLock()
 
 
 def _load_movies(sql_engine):
-    """仅加载当前可展示电影的推荐特征字段。"""
+    """Load active movie features used by recommendation logic."""
     return pd.read_sql(
         """
-        SELECT movie_id, title, genres, director, actors, description
+        SELECT movie_id, title, genres, release_date, director, actors, description,
+               avg_rating, rating_count
         FROM movie
         WHERE status = 1
         """,
@@ -61,7 +80,7 @@ def _load_tags(sql_engine):
 
 
 def _normalize_content_text(value):
-    """统一清洗内容字段里的常见分隔符和空白字符。"""
+    """Normalize separators and whitespace in content fields."""
     if pd.isna(value):
         return ""
 
@@ -85,7 +104,7 @@ def _normalize_content_text(value):
 
 
 def _repeat_weighted_text(text, repeat_count):
-    """通过重复拼接实现轻量字段加权。"""
+    """Approximate field importance with simple repeated concatenation."""
     if not text or repeat_count <= 0:
         return ""
     return " ".join([text] * repeat_count)
@@ -93,15 +112,16 @@ def _repeat_weighted_text(text, repeat_count):
 
 def _build_movie_content(row):
     """
-    构建电影内容特征文本。
+    Build the text used by the content model.
 
-    当前版本只使用稳定元数据字段：
+    Current version only relies on stable metadata fields:
     - genres
     - director
     - actors
     - description
 
-    movie_tag 暂时保留为后续扩展点，本版本不接入推荐逻辑。
+    movie_tag is intentionally left out for now. The table remains a reserved
+    extension point and does not block the current recommendation upgrade.
     """
     genres_text = _normalize_content_text(row.get("genres"))
     director_text = _normalize_content_text(row.get("director"))
@@ -118,8 +138,22 @@ def _build_movie_content(row):
     return " ".join(part for part in parts if part)
 
 
+def _normalize_score_series(scores):
+    """Normalize one score series into a stable 0-1 range."""
+    if len(scores) == 0:
+        return scores
+
+    min_score = float(scores.min())
+    max_score = float(scores.max())
+    if max_score > min_score:
+        return (scores - min_score) / (max_score - min_score + 1e-8)
+    if max_score > 0:
+        return scores / (max_score + 1e-8)
+    return scores * 0
+
+
 def _build_rating_models(ratings_df):
-    """根据评分数据构建协同过滤和矩阵分解所需结构。"""
+    """Build collaborative filtering and matrix factorization state."""
     rating_state = {
         "svd": None,
         "svd_pred_df": pd.DataFrame(),
@@ -167,17 +201,12 @@ def _build_rating_models(ratings_df):
         columns=user_movie_matrix_df.columns,
     )
 
-    rating_state.update(
-        {
-            "svd": svd_model,
-            "svd_pred_df": svd_pred_df_local,
-        }
-    )
+    rating_state.update({"svd": svd_model, "svd_pred_df": svd_pred_df_local})
     return rating_state
 
 
 def _build_content_model(movies_df):
-    """基于多维内容特征构建内容相似度矩阵。"""
+    """Build the TF-IDF content similarity matrix."""
     if len(movies_df) == 0:
         return {
             "movies": movies_df,
@@ -202,12 +231,14 @@ def _build_content_model(movies_df):
     return {
         "movies": movies_df,
         "content_sim_matrix": cosine_similarity(tfidf_matrix, tfidf_matrix),
-        "content_movie_id_to_idx": pd.Series(movies_df.index, index=movies_df["movie_id"]).to_dict(),
+        "content_movie_id_to_idx": pd.Series(
+            movies_df.index, index=movies_df["movie_id"]
+        ).to_dict(),
     }
 
 
 def _add_seed_weight(seed_weights, movie_id, weight):
-    """Accumulate one positive feedback weight into the seed map."""
+    """Accumulate one positive content seed weight."""
     if movie_id is None or weight <= 0:
         return
     seed_weights[movie_id] = seed_weights.get(movie_id, 0.0) + float(weight)
@@ -249,8 +280,8 @@ def build_content_seed_weights(
     - recent browse history
 
     Comments are intentionally excluded from direct recommendation scoring.
-    Without sentiment analysis, comment text cannot be safely treated as a
-    stable positive preference signal.
+    Without sentiment analysis, comment text cannot be safely interpreted as a
+    stable positive signal.
     """
     seed_weights = {}
 
@@ -289,12 +320,60 @@ def get_content_scores(seed_movie_weights, state=None):
         raw_scores += content_sim_matrix_arr[idx] * weight
 
     scores = pd.Series(raw_scores, index=movies_df["movie_id"], dtype=float)
-    if scores.max() > scores.min():
-        scores = (scores - scores.min()) / (scores.max() - scores.min() + 1e-8)
-    elif scores.max() > 0:
-        scores = scores / (scores.max() + 1e-8)
+    return _normalize_score_series(scores)
 
-    return scores
+
+def _genre_preference_multiplier(movie_genres, preferred_genre_set):
+    """Calculate a soft multiplier from genre overlap."""
+    if not preferred_genre_set:
+        return 1.0
+
+    movie_genre_set = set(split_preferred_genres(movie_genres))
+    if not movie_genre_set:
+        return 1.0
+
+    overlap_count = len(movie_genre_set & preferred_genre_set)
+    if overlap_count <= 0:
+        return 1.0
+
+    boost = min(overlap_count * GENRE_MATCH_BOOST_PER_HIT, GENRE_MATCH_BOOST_CAP)
+    return 1.0 + boost
+
+
+def _era_preference_multiplier(release_date, era_preference):
+    """Calculate a soft multiplier from era preference."""
+    normalized_era_preference = normalize_era_preference(era_preference)
+    movie_era = classify_movie_era(release_date)
+    return ERA_PREFERENCE_WEIGHTS[normalized_era_preference].get(movie_era, 1.0)
+
+
+def apply_preference_weights(
+    scores,
+    preferred_genres="",
+    era_preference="all",
+    state=None,
+):
+    """Softly adjust ranking scores with saved user preferences."""
+    if len(scores) == 0:
+        return scores
+
+    preferred_genre_set = set(split_preferred_genres(preferred_genres))
+    normalized_era_preference = normalize_era_preference(era_preference)
+    if not preferred_genre_set and normalized_era_preference == "all":
+        return scores
+
+    state = state or get_state()
+    movies_df = state["movies"]
+    weighted_scores = scores.astype(float).copy()
+    candidate_movies = movies_df[movies_df["movie_id"].isin(weighted_scores.index)]
+
+    for row in candidate_movies.itertuples(index=False):
+        multiplier = 1.0
+        multiplier *= _genre_preference_multiplier(row.genres, preferred_genre_set)
+        multiplier *= _era_preference_multiplier(row.release_date, normalized_era_preference)
+        weighted_scores.at[row.movie_id] = float(weighted_scores.at[row.movie_id]) * multiplier
+
+    return weighted_scores
 
 
 def get_content_recommendations(
@@ -302,9 +381,94 @@ def get_content_recommendations(
     top_n=10,
     exclude_movie_ids=None,
     state=None,
+    preferred_genres="",
+    era_preference="all",
 ):
     """Return ranked content recommendation ids."""
+    state = state or get_state()
     scores = get_content_scores(seed_movie_weights, state=state)
+    scores = apply_preference_weights(
+        scores,
+        preferred_genres=preferred_genres,
+        era_preference=era_preference,
+        state=state,
+    )
+    if exclude_movie_ids:
+        scores = scores.drop(list(set(exclude_movie_ids)), errors="ignore")
+    scores = scores[scores > 0]
+    return scores.sort_values(ascending=False).head(top_n).index.tolist()
+
+
+def get_cold_start_scores(state=None):
+    """Build base popularity scores for cold-start ranking."""
+    state = state or get_state()
+    movies_df = state["movies"]
+    if len(movies_df) == 0:
+        return pd.Series(dtype=float)
+
+    candidate_df = movies_df.copy()
+    if "rating_count" in candidate_df.columns:
+        candidate_df["rating_count"] = pd.to_numeric(
+            candidate_df["rating_count"], errors="coerce"
+        ).fillna(0)
+    else:
+        candidate_df["rating_count"] = 0
+
+    if "avg_rating" in candidate_df.columns:
+        candidate_df["avg_rating"] = pd.to_numeric(
+            candidate_df["avg_rating"], errors="coerce"
+        ).fillna(0.0)
+    else:
+        candidate_df["avg_rating"] = 0.0
+
+    candidate_df = candidate_df.sort_values(
+        by=["rating_count", "avg_rating", "movie_id"],
+        ascending=[False, False, False],
+    )
+
+    count_scores = pd.Series(
+        np.log1p(candidate_df["rating_count"].astype(float).values),
+        index=candidate_df["movie_id"],
+        dtype=float,
+    )
+    rating_scores = pd.Series(
+        candidate_df["avg_rating"].astype(float).values,
+        index=candidate_df["movie_id"],
+        dtype=float,
+    )
+
+    normalized_scores = _normalize_score_series(count_scores) * 0.6 + _normalize_score_series(
+        rating_scores
+    ) * 0.4
+    if len(normalized_scores) == 0:
+        return normalized_scores
+
+    if float(normalized_scores.max()) <= 0:
+        normalized_scores = pd.Series(
+            1.0,
+            index=candidate_df["movie_id"],
+            dtype=float,
+        )
+
+    return normalized_scores
+
+
+def get_cold_start_recommendations(
+    top_n=10,
+    exclude_movie_ids=None,
+    state=None,
+    preferred_genres="",
+    era_preference="all",
+):
+    """Return preference-aware cold-start recommendation ids."""
+    state = state or get_state()
+    scores = get_cold_start_scores(state=state)
+    scores = apply_preference_weights(
+        scores,
+        preferred_genres=preferred_genres,
+        era_preference=era_preference,
+        state=state,
+    )
     if exclude_movie_ids:
         scores = scores.drop(list(set(exclude_movie_ids)), errors="ignore")
     scores = scores[scores > 0]
@@ -312,11 +476,7 @@ def get_content_recommendations(
 
 
 def _build_state(movies_df, ratings_df, tags_df):
-    state = {
-        "movies": movies_df,
-        "ratings": ratings_df,
-        "tags": tags_df,
-    }
+    state = {"movies": movies_df, "ratings": ratings_df, "tags": tags_df}
     state.update(_build_rating_models(ratings_df))
     state.update(_build_content_model(movies_df))
     return state
@@ -369,7 +529,7 @@ def _load_rating_only_state():
 
 
 def get_state():
-    """返回当前推荐状态快照，供接口层在一次请求内稳定读取。"""
+    """Return one stable recommendation state snapshot."""
     with _state_lock:
         return {
             "movies": movies,
@@ -386,23 +546,23 @@ def get_state():
 
 
 def initialize_recommender():
-    """启动时加载数据库数据，并初始化全部推荐结构。"""
-    print("正在初始化推荐模型...")
+    """Load database data and initialize cached recommendation structures."""
+    print("Initializing recommendation engine...")
     state = _load_full_state()
     _apply_state(state)
-    print("推荐模型初始化完成。")
+    print("Recommendation engine initialized.")
 
 
 def refresh_all():
-    """电影或评分数据变更后，重建完整推荐状态。"""
-    print("正在全量刷新推荐模型数据...")
+    """Rebuild full recommendation state after movie or rating changes."""
+    print("Refreshing full recommendation engine state...")
     try:
         state = _load_full_state()
         _apply_state(state)
-        print("推荐模型全量刷新完成。")
+        print("Full recommendation engine refresh completed.")
         return True
     except Exception as exc:
-        print(f"全量刷新推荐模型失败: {str(exc)}")
+        print(f"Full recommendation engine refresh failed: {str(exc)}")
         return False
 
 
@@ -412,8 +572,10 @@ def hybrid_recommend(
     state=None,
     content_seed_weights=None,
     exclude_movie_ids=None,
+    preferred_genres="",
+    era_preference="all",
 ):
-    """按原有权重融合协同过滤、矩阵分解和内容推荐得分。"""
+    """Combine itemCF, SVD and content scores with lightweight preference weights."""
     state = state or get_state()
     movies_df = state["movies"]
     ratings_df = state["ratings"]
@@ -435,7 +597,7 @@ def hybrid_recommend(
         w_svd = 0.4
         w_content = 0.2
 
-    s_itemcf = pd.Series(0.0, index=movies_df["movie_id"])
+    s_itemcf = pd.Series(0.0, index=movies_df["movie_id"], dtype=float)
     if user_id in user_movie_matrix_df.index and len(item_sim_matrix_arr) > 0:
         user_ratings = user_movie_matrix_df.loc[user_id]
         watched = user_ratings[user_ratings > 0]
@@ -447,48 +609,50 @@ def hybrid_recommend(
                 scores += item_sim_matrix_arr[idx] * rating
                 sim_sums += item_sim_matrix_arr[idx]
         sim_sums[sim_sums == 0] = 1
-        scores = scores / sim_sums
-        s_itemcf = pd.Series(scores, index=user_movie_matrix_df.columns)
-        if s_itemcf.max() > s_itemcf.min():
-            s_itemcf = (s_itemcf - s_itemcf.min()) / (
-                s_itemcf.max() - s_itemcf.min() + 1e-8
-            )
+        s_itemcf = pd.Series(scores / sim_sums, index=user_movie_matrix_df.columns, dtype=float)
+        s_itemcf = _normalize_score_series(s_itemcf)
 
-    s_svd = pd.Series(0.0, index=movies_df["movie_id"])
+    s_svd = pd.Series(0.0, index=movies_df["movie_id"], dtype=float)
     if user_id in svd_pred_df_local.index:
-        s_svd = svd_pred_df_local.loc[user_id]
-        if s_svd.max() > s_svd.min():
-            s_svd = (s_svd - s_svd.min()) / (s_svd.max() - s_svd.min() + 1e-8)
+        s_svd = _normalize_score_series(svd_pred_df_local.loc[user_id].astype(float))
 
     if content_seed_weights is None:
         content_seed_weights = build_content_seed_weights(user_id, ratings_df)
     s_content = get_content_scores(content_seed_weights, state=state)
 
-    final_scores = pd.Series(0.0, index=movies_df["movie_id"])
+    final_scores = pd.Series(0.0, index=movies_df["movie_id"], dtype=float)
     for movie_id in movies_df["movie_id"]:
         score = 0.0
         if movie_id in s_itemcf.index:
-            score += s_itemcf[movie_id] * w_itemcf
+            score += float(s_itemcf[movie_id]) * w_itemcf
         if movie_id in s_svd.index:
-            score += s_svd[movie_id] * w_svd
+            score += float(s_svd[movie_id]) * w_svd
         if movie_id in s_content.index:
-            score += s_content[movie_id] * w_content
+            score += float(s_content[movie_id]) * w_content
         final_scores[movie_id] = score
+
+    final_scores = apply_preference_weights(
+        final_scores,
+        preferred_genres=preferred_genres,
+        era_preference=era_preference,
+        state=state,
+    )
 
     if exclude_movie_ids is None:
         exclude_movie_ids = ratings_df[ratings_df["user_id"] == user_id]["movie_id"].tolist()
     final_scores = final_scores.drop(list(set(exclude_movie_ids)), errors="ignore")
+    final_scores = final_scores[final_scores > 0]
     return final_scores.sort_values(ascending=False).head(top_n).index.tolist()
 
 
 def refresh_ratings():
-    """评分变更后重新加载评分数据并重建依赖模型。"""
-    print("正在刷新评分相关推荐模型数据...")
+    """Reload rating data and rebuild rating-dependent models."""
+    print("Refreshing rating-based recommendation models...")
     try:
         state = _load_rating_only_state()
         _apply_state(state)
-        print("评分相关推荐模型刷新完成。")
+        print("Rating-based recommendation refresh completed.")
         return True
     except Exception as exc:
-        print(f"刷新评分相关推荐模型失败: {str(exc)}")
+        print(f"Rating-based recommendation refresh failed: {str(exc)}")
         return False
