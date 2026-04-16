@@ -35,13 +35,12 @@
             <template #action>
               <div class="content-actions">
                 <el-button plain :loading="loading" @click="refreshRecommendBatch">换一批</el-button>
-                <el-button type="primary" :loading="loading" @click="showDetailedRecommend">详细推荐</el-button>
               </div>
             </template>
           </SectionHeader>
 
           <transition name="content-fade" mode="out-in">
-            <div :key="`${activeTab}-${recommendShowFull ? 'full' : 'batch'}`">
+            <div :key="activeTab">
               <div v-if="currentRecommendList.length > 0" class="movie-grid">
                 <MovieCard
                   v-for="movie in currentRecommendList"
@@ -99,7 +98,6 @@ const loading = ref(true)
 const activeTab = ref('hybrid')
 const recommendPool = ref([])
 const recommendBatch = ref([])
-const recommendShowFull = ref(false)
 const stats = ref({})
 
 const strategyOptions = [
@@ -130,10 +128,7 @@ const strategyContent = {
 
 const currentStrategy = computed(() => strategyContent[activeTab.value] || strategyContent.hybrid)
 
-const currentRecommendList = computed(() => {
-  if (recommendShowFull.value) return recommendPool.value
-  return recommendBatch.value
-})
+const currentRecommendList = computed(() => recommendBatch.value)
 
 const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
@@ -186,7 +181,6 @@ const pickDifferentBatch = (source, prevBatch) => {
 }
 
 const updateRecommendBatch = () => {
-  recommendShowFull.value = false
   if (!recommendPool.value.length) {
     recommendBatch.value = []
     return
@@ -266,13 +260,6 @@ const refreshRecommendBatch = async () => {
     return
   }
   await getRecommendations()
-}
-
-const showDetailedRecommend = async () => {
-  if (!recommendPool.value.length) {
-    await getRecommendations()
-  }
-  recommendShowFull.value = true
 }
 
 const handleLogout = () => {
