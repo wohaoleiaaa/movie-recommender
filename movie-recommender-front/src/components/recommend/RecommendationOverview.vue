@@ -53,7 +53,7 @@ const props = defineProps({
 
 const algorithmMap = {
   hybrid: {
-    label: '猜你喜欢',
+    label: '互动数据',
     title: '猜你喜欢',
     description: '根据你的评分、收藏和浏览记录整理。'
   },

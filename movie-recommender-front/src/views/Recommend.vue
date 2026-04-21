@@ -103,7 +103,7 @@ const stats = ref({})
 const strategyOptions = [
   { key: 'hybrid', label: '混合推荐' },
   { key: 'content', label: '内容相似' },
-  { key: 'collaborative', label: '相似用户' },
+  { key: 'collaborative', label: '协同过滤' },
   { key: 'svd', label: '潜在因子' }
 ]
 
@@ -117,8 +117,8 @@ const strategyContent = {
     feedTitle: '内容相似推荐'
   },
   collaborative: {
-    badge: '相似用户',
-    feedTitle: '相似用户推荐'
+    badge: '协同过滤',
+    feedTitle: '协同过滤推荐'
   },
   svd: {
     badge: '潜在因子',
@@ -236,7 +236,7 @@ const buildReason = movie => {
     case 'content':
       return `和你近期在看的 ${firstGenre} 更接近`
     case 'collaborative':
-      return '与你口味接近的用户更常选择'
+      return '基于你高分电影的相似影片生成'
     case 'svd':
       return movie.predict_score != null
         ? `模型预测偏好分 ${Number(movie.predict_score).toFixed(1)}`

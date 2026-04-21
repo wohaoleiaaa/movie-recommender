@@ -4,7 +4,7 @@
       <AppHeader
         :user="userInfo"
         active-path="/admin"
-        title="Movie Recommender"
+        title="电影推荐"
         subtitle="运营后台"
         @logout="handleLogout"
       />
