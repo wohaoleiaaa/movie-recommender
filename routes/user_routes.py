@@ -80,10 +80,10 @@ def _fetch_user_preference_row(cursor, user_id):
     )
     return cursor.fetchone()
 
-
+# 注册/登录/退出
 @user_bp.route("/register", methods=["POST"])
 def user_register():
-    """Register a new user."""
+    """注册一个新用户"""
     data = request.get_json() or {}
     username = data.get("username")
     password = data.get("password")

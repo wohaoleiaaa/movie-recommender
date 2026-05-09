@@ -268,7 +268,7 @@ def _fetch_tmdb_reviews_local_page(movie_id, language, local_page, local_page_si
         "total_results": total_results,
     }
 
-
+# 看电影列表、搜索筛选、看详情、看排行榜
 @movie_bp.route("/list", methods=["GET"])
 def get_movie_list():
     """返回支持分页、搜索和类型筛选的电影列表。"""

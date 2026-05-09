@@ -152,7 +152,7 @@ def _get_preference_cold_start_movie_ids(user_preference, top_n, state, exclude_
         era_preference=user_preference["era_preference"],
     )
 
-
+# 看推荐（混合/内容/协同/SVD）
 @recommend_bp.route("/hybrid", methods=["GET"])
 @login_required
 def get_hybrid_recommend():

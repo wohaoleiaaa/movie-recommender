@@ -17,7 +17,7 @@ from routes import REGISTERED_BLUEPRINTS
 
 def create_app():
     """创建并配置应用实例。"""
-    app = Flask(__name__)
+    app = Flask(__name__) # 创建应用实例
     app.config.update(SESSION_CONFIG)
     CORS(app, supports_credentials=True)
 

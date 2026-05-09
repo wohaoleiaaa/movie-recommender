@@ -12,7 +12,7 @@ from utils.auth import get_current_user, login_required
 
 interact_bp = Blueprint("interact", __name__)
 
-
+# 评分、收藏、评论、浏览历史
 @interact_bp.route("/rate", methods=["POST"])
 @login_required
 def user_rate_movie():
