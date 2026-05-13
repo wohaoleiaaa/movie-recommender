@@ -1,3 +1,4 @@
+<!-- 文件说明：前端页面组件：Recommend 页面，负责对应业务页面的展示与交互。 -->
 <template>
   <div class="recommend-page">
     <PageContainer>
@@ -134,10 +135,12 @@ const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
 }
 
+// 函数说明：跳转「goToHome」相关逻辑。
 const goToHome = () => {
   router.push('/home')
 }
 
+// 函数说明：处理「getStats」相关逻辑。
 const getStats = async () => {
   try {
     const res = await request.get('/user/stats')
@@ -149,6 +152,7 @@ const getStats = async () => {
   }
 }
 
+// 函数说明：处理「pickRandomBatch」相关逻辑。
 const pickRandomBatch = (source, size = RECOMMEND_BATCH_SIZE) => {
   if (!source.length) return []
 
@@ -161,6 +165,7 @@ const pickRandomBatch = (source, size = RECOMMEND_BATCH_SIZE) => {
   return selected
 }
 
+// 函数说明：处理「isSameBatch」相关逻辑。
 const isSameBatch = (nextBatch, prevBatch) => {
   if (!nextBatch.length || !prevBatch.length || nextBatch.length !== prevBatch.length) return false
   const nextIds = nextBatch.map(item => item.movie_id).sort((a, b) => a - b)
@@ -168,6 +173,7 @@ const isSameBatch = (nextBatch, prevBatch) => {
   return nextIds.every((id, index) => id === prevIds[index])
 }
 
+// 函数说明：处理「pickDifferentBatch」相关逻辑。
 const pickDifferentBatch = (source, prevBatch) => {
   if (!prevBatch.length) return pickRandomBatch(source, RECOMMEND_BATCH_SIZE)
 
@@ -180,6 +186,7 @@ const pickDifferentBatch = (source, prevBatch) => {
   return batch
 }
 
+// 函数说明：处理「updateRecommendBatch」相关逻辑。
 const updateRecommendBatch = () => {
   if (!recommendPool.value.length) {
     recommendBatch.value = []
@@ -194,6 +201,7 @@ const updateRecommendBatch = () => {
   recommendBatch.value = pickDifferentBatch(recommendPool.value, recommendBatch.value)
 }
 
+// 函数说明：处理「requestRecommendations」相关逻辑。
 const requestRecommendations = async () => {
   const params = { top_n: RECOMMEND_POOL_SIZE }
   switch (activeTab.value) {
@@ -208,6 +216,7 @@ const requestRecommendations = async () => {
   }
 }
 
+// 函数说明：处理「getRecommendations」相关逻辑。
 const getRecommendations = async () => {
   loading.value = true
   try {
@@ -254,6 +263,7 @@ const handleTabChange = key => {
   getRecommendations()
 }
 
+// 函数说明：处理「refreshRecommendBatch」相关逻辑。
 const refreshRecommendBatch = async () => {
   if (recommendPool.value.length > RECOMMEND_BATCH_SIZE) {
     updateRecommendBatch()
@@ -262,6 +272,7 @@ const refreshRecommendBatch = async () => {
   await getRecommendations()
 }
 
+// 函数说明：处理「handleLogout」相关逻辑。
 const handleLogout = () => {
   request.post('/user/logout').finally(() => {
     localStorage.removeItem('userInfo')

@@ -1,3 +1,5 @@
+"""文件说明：电影模块接口：提供电影列表、详情、分类与外部数据聚合。"""
+
 """电影列表和详情相关接口。"""
 
 from flask import Blueprint, jsonify, request
@@ -27,6 +29,7 @@ TMDB_REGION_LABELS = {
 TMDB_PROVIDER_TYPE_PRIORITY = ("flatrate", "rent", "buy")
 
 
+# 函数说明：处理「_safe_int」相关逻辑。
 def _safe_int(value, default):
     try:
         return int(value)
@@ -34,6 +37,7 @@ def _safe_int(value, default):
         return default
 
 
+# 函数说明：处理「_safe_float」相关逻辑。
 def _safe_float(value, default):
     try:
         return float(value)
@@ -41,6 +45,7 @@ def _safe_float(value, default):
         return default
 
 
+# 函数说明：查询「_fetch_tmdb_json」相关逻辑。
 def _fetch_tmdb_json(path, params=None):
     query = {"api_key": TMDB_API_KEY}
     if params:
@@ -55,6 +60,7 @@ def _fetch_tmdb_json(path, params=None):
     return response.json()
 
 
+# 函数说明：查询「_fetch_tmdb_detail_candidates」相关逻辑。
 def _fetch_tmdb_detail_candidates(movie_id):
     candidates = []
     for language in TMDB_LANGUAGE_PRIORITY:
@@ -63,6 +69,7 @@ def _fetch_tmdb_detail_candidates(movie_id):
     return candidates
 
 
+# 函数说明：处理「_choose_tmdb_detail」相关逻辑。
 def _choose_tmdb_detail(candidates):
     for language, data in candidates:
         if (data.get("homepage") or "").strip():
@@ -75,6 +82,7 @@ def _choose_tmdb_detail(candidates):
     return candidates[0] if candidates else ("zh-CN", {})
 
 
+# 函数说明：处理「_video_url」相关逻辑。
 def _video_url(site, key):
     site_name = (site or "").lower()
     if not key:
@@ -86,6 +94,7 @@ def _video_url(site, key):
     return ""
 
 
+# 函数说明：查询「_fetch_tmdb_videos_with_fallback」相关逻辑。
 def _fetch_tmdb_videos_with_fallback(movie_id):
     fallback = ("zh-CN", [])
     for language in TMDB_LANGUAGE_PRIORITY:
@@ -101,13 +110,16 @@ def _fetch_tmdb_videos_with_fallback(movie_id):
     return fallback[0], _pick_tmdb_trailer(fallback[1])
 
 
+# 函数说明：处理「_pick_tmdb_trailer」相关逻辑。
 def _pick_tmdb_trailer(videos):
     if not videos:
         return None
 
+    # 函数说明：判断「is_youtube」相关逻辑。
     def is_youtube(item):
         return (item.get("site") or "").lower() == "youtube"
 
+    # 函数说明：判断「is_trailer」相关逻辑。
     def is_trailer(item):
         return (item.get("type") or "").lower() == "trailer"
 
@@ -136,6 +148,7 @@ def _pick_tmdb_trailer(videos):
     return None
 
 
+# 函数说明：规范化「_normalize_provider」相关逻辑。
 def _normalize_provider(provider, provider_type):
     logo_path = provider.get("logo_path") or ""
     return {
@@ -147,6 +160,7 @@ def _normalize_provider(provider, provider_type):
     }
 
 
+# 函数说明：处理「_providers_from_region」相关逻辑。
 def _providers_from_region(region_data):
     providers = []
     seen = set()
@@ -160,6 +174,7 @@ def _providers_from_region(region_data):
     return providers
 
 
+# 函数说明：处理「_choose_watch_region」相关逻辑。
 def _choose_watch_region(provider_results):
     if not provider_results:
         return "", "", [], ""
@@ -183,6 +198,7 @@ def _choose_watch_region(provider_results):
     return "", "", [], ""
 
 
+# 函数说明：规范化「_normalize_tmdb_review」相关逻辑。
 def _normalize_tmdb_review(item):
     author_details = item.get("author_details") or {}
     raw_content = item.get("content") or ""
@@ -210,6 +226,7 @@ def _normalize_tmdb_review(item):
     }
 
 
+# 函数说明：查询「_fetch_tmdb_reviews」相关逻辑。
 def _fetch_tmdb_reviews(movie_id, language, page):
     params = {
         "api_key": TMDB_API_KEY,
@@ -227,6 +244,7 @@ def _fetch_tmdb_reviews(movie_id, language, page):
     return response.json()
 
 
+# 函数说明：查询「_fetch_tmdb_reviews_local_page」相关逻辑。
 def _fetch_tmdb_reviews_local_page(movie_id, language, local_page, local_page_size):
     """Map frontend local pagination to TMDB fixed page size (20)."""
     start_index = (local_page - 1) * local_page_size
@@ -270,6 +288,7 @@ def _fetch_tmdb_reviews_local_page(movie_id, language, local_page, local_page_si
 
 # 看电影列表、搜索筛选、看详情、看排行榜
 @movie_bp.route("/list", methods=["GET"])
+# 函数说明：获取「get_movie_list」相关逻辑。
 def get_movie_list():
     """返回支持分页、搜索和类型筛选的电影列表。"""
     page = int(request.args.get("page", 1))
@@ -377,6 +396,7 @@ def get_movie_list():
 
 
 @movie_bp.route("/detail/<int:movie_id>", methods=["GET"])
+# 函数说明：获取「get_movie_detail」相关逻辑。
 def get_movie_detail(movie_id):
     """返回电影完整详情以及当前用户的交互状态。"""
     current_user = get_current_user()
@@ -433,6 +453,7 @@ def get_movie_detail(movie_id):
 
 
 @movie_bp.route("/watch-sources/<int:movie_id>", methods=["GET"])
+# 函数说明：获取「get_movie_watch_sources」相关逻辑。
 def get_movie_watch_sources(movie_id):
     """返回电影详情页展示的手动维护观看来源。"""
     conn = get_db_connection()
@@ -457,6 +478,7 @@ def get_movie_watch_sources(movie_id):
 
 
 @movie_bp.route("/watch-options/<int:movie_id>", methods=["GET"])
+# 函数说明：获取「get_watch_options」相关逻辑。
 def get_watch_options(movie_id):
     """聚合 TMDB 详情、观看平台和预告片入口。"""
     if not TMDB_API_KEY:
@@ -500,6 +522,7 @@ def get_watch_options(movie_id):
 
 
 @movie_bp.route("/external-reviews/<int:movie_id>", methods=["GET"])
+# 函数说明：获取「get_external_reviews」相关逻辑。
 def get_external_reviews(movie_id):
     """Return TMDB external reviews for movie detail page."""
     if not TMDB_API_KEY:
@@ -559,6 +582,7 @@ def get_external_reviews(movie_id):
 
 
 @movie_bp.route("/genres", methods=["GET"])
+# 函数说明：获取「get_genres」相关逻辑。
 def get_genres():
     """返回前端筛选器使用的去重电影类型列表。"""
     conn = get_db_connection()
@@ -581,6 +605,7 @@ def get_genres():
 
 @movie_bp.route("/update", methods=["POST"])
 @admin_required
+# 函数说明：更新「update_movie」相关逻辑。
 def update_movie():
     """保留原有电影更新接口，兼容当前前端调用。"""
     data = request.get_json() or {}

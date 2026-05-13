@@ -1,3 +1,5 @@
+"""文件说明：推荐模块接口：提供混合推荐、内容推荐、协同过滤与 SVD 推荐。"""
+
 """Recommendation-related routes."""
 
 from flask import Blueprint, jsonify, request
@@ -13,6 +15,7 @@ from utils.preference import has_active_preference, serialize_user_preference
 recommend_bp = Blueprint("recommend", __name__)
 
 
+# 函数说明：查询「_fetch_movies_in_order」相关逻辑。
 def _fetch_movies_in_order(movie_ids, extra_fields=None):
     """Return active movie details in the same order as movie_ids."""
     if not movie_ids:
@@ -45,11 +48,13 @@ def _fetch_movies_in_order(movie_ids, extra_fields=None):
     return [movie_map[movie_id] for movie_id in movie_ids if movie_id in movie_map]
 
 
+# 函数说明：处理「_user_preference_table_exists」相关逻辑。
 def _user_preference_table_exists(cursor):
     cursor.execute("SHOW TABLES LIKE 'user_preference'")
     return cursor.fetchone() is not None
 
 
+# 函数说明：查询「_fetch_user_preference」相关逻辑。
 def _fetch_user_preference(user_id):
     """Load the current user's saved preference or a default value."""
     conn = get_db_connection()
@@ -73,6 +78,7 @@ def _fetch_user_preference(user_id):
         conn.close()
 
 
+# 函数说明：查询「_fetch_user_implicit_feedback」相关逻辑。
 def _fetch_user_implicit_feedback(user_id, history_limit=None):
     """Load active favorites and recent active browse history for one user."""
     history_limit = history_limit or engine.RECENT_HISTORY_LIMIT
@@ -112,6 +118,7 @@ def _fetch_user_implicit_feedback(user_id, history_limit=None):
     return favorite_movie_ids, history_movie_ids
 
 
+# 函数说明：构建「_build_user_content_context」相关逻辑。
 def _build_user_content_context(user_id, ratings_df):
     """
     Build one request's content seeds from explicit and implicit feedback.
@@ -139,6 +146,7 @@ def _build_user_content_context(user_id, ratings_df):
     return content_seed_weights, exclude_movie_ids
 
 
+# 函数说明：处理「_get_preference_cold_start_movie_ids」相关逻辑。
 def _get_preference_cold_start_movie_ids(user_preference, top_n, state, exclude_movie_ids=None):
     """Use saved preferences to softly re-rank cold-start candidates."""
     if not has_active_preference(user_preference):
@@ -155,6 +163,7 @@ def _get_preference_cold_start_movie_ids(user_preference, top_n, state, exclude_
 # 看推荐（混合/内容/协同/SVD）
 @recommend_bp.route("/hybrid", methods=["GET"])
 @login_required
+# 函数说明：获取「get_hybrid_recommend」相关逻辑。
 def get_hybrid_recommend():
     """Return hybrid recommendation results without changing the response shape."""
     user_id = get_current_user()["user_id"]
@@ -222,6 +231,7 @@ def get_hybrid_recommend():
 
 
 @recommend_bp.route("/hot", methods=["GET"])
+# 函数说明：获取「get_hot_recommend」相关逻辑。
 def get_hot_recommend():
     """Return the public hot movie list used by generic fallback flows."""
     top_n = request.args.get("top_n", 10, type=int)
@@ -249,6 +259,7 @@ def get_hot_recommend():
 
 
 @recommend_bp.route("/by-genre", methods=["GET"])
+# 函数说明：获取「get_genre_recommend」相关逻辑。
 def get_genre_recommend():
     """Return top movies from one genre."""
     genre = request.args.get("genre", "")
@@ -280,6 +291,7 @@ def get_genre_recommend():
 
 
 @recommend_bp.route("/similar/<int:movie_id>", methods=["GET"])
+# 函数说明：获取「get_similar_movies」相关逻辑。
 def get_similar_movies(movie_id):
     """Return similar movies based on the content similarity matrix."""
     top_n = request.args.get("top_n", 6, type=int)
@@ -307,6 +319,7 @@ def get_similar_movies(movie_id):
 
 @recommend_bp.route("/content", methods=["GET"])
 @login_required
+# 函数说明：获取「get_content_recommend」相关逻辑。
 def get_content_recommend():
     """Return content recommendations enhanced by explicit and implicit feedback."""
     user_id = get_current_user()["user_id"]
@@ -359,6 +372,7 @@ def get_content_recommend():
 
 @recommend_bp.route("/collaborative", methods=["GET"])
 @login_required
+# 函数说明：获取「get_collaborative_recommend」相关逻辑。
 def get_collaborative_recommend():
     """Return item-based collaborative filtering recommendations."""
     user_id = get_current_user()["user_id"]
@@ -411,6 +425,7 @@ def get_collaborative_recommend():
 
 @recommend_bp.route("/svd", methods=["GET"])
 @login_required
+# 函数说明：获取「get_svd_recommend」相关逻辑。
 def get_svd_recommend():
     """Return matrix factorization recommendations."""
     user_id = get_current_user()["user_id"]

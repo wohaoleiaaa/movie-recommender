@@ -1,3 +1,5 @@
+﻿// 文件说明：前端构建配置：定义开发代理和 Vue CLI 构建行为。
+
 const { defineConfig } = require('@vue/cli-service')
 
 module.exports = defineConfig({

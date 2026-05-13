@@ -1,3 +1,5 @@
+"""文件说明：用户模块接口：处理注册、登录、个人资料与偏好设置。"""
+
 """User-related routes."""
 
 from datetime import datetime
@@ -19,8 +21,9 @@ from utils.preference import (
 user_bp = Blueprint("user", __name__)
 
 
+# 把数据库的用户数据整理成前端要的格式，只返回需要的字段，时间类型传化为字符串
 def _serialize_user(user):
-    """Normalize user fields returned to the frontend."""
+    
     serialized = {
         "user_id": user["user_id"],
         "username": user["username"],
@@ -35,8 +38,9 @@ def _serialize_user(user):
     return serialized
 
 
+# 验证密码正确性。将数据库旧的明文密码升级为哈希密码
 def _verify_and_upgrade_password(cursor, conn, user, password):
-    """Upgrade old plaintext seed accounts to hashed passwords after login."""
+    
     stored_password = user["password"]
 
     try:
@@ -48,25 +52,27 @@ def _verify_and_upgrade_password(cursor, conn, user, password):
     if stored_password != password:
         return False
 
-    hashed_password = generate_password_hash(password)
+    hashed_password = generate_password_hash(password) # 明文密码转为哈希密码
     cursor.execute(
-        "UPDATE user SET password = %s WHERE user_id = %s",
+        "UPDATE user SET password = %s WHERE user_id = %s", # 更新数据库
         (hashed_password, user["user_id"]),
     )
-    conn.commit()
+    conn.commit() #提交，真正写入数据库
     user["password"] = hashed_password
     return True
 
 
+# 查看用户偏好表是否存在，参数 cursor 是数据库游标（执行 SQL 的工具）
 def _user_preference_table_exists(cursor):
-    """Check whether the preference table is available in the current database."""
+
     cursor.execute("SHOW TABLES LIKE 'user_preference'")
-    return cursor.fetchone() is not None
+    return cursor.fetchone() is not None #取第一行结果
 
 
+# 按照用户id查看用户偏好
 def _fetch_user_preference_row(cursor, user_id):
-    """Load one user's preference row if it exists."""
-    if not _user_preference_table_exists(cursor):
+    
+    if not _user_preference_table_exists(cursor): # 调用上一个函数没有偏好表就置空，避免查表时出错
         return None
 
     cursor.execute(
@@ -76,12 +82,14 @@ def _fetch_user_preference_row(cursor, user_id):
         FROM user_preference
         WHERE user_id = %s
         """,
-        (user_id,),
+        (user_id,), # 参数化sql，更安全，元组与上方的占位符一一对应（%s）
     )
     return cursor.fetchone()
 
-# 注册/登录/退出
+# 注册/登录/退出，这是路由装饰器。表示这个函数处理 POST /register。
+# 加上前缀后是 POST /api/user/register
 @user_bp.route("/register", methods=["POST"])
+
 def user_register():
     """注册一个新用户"""
     data = request.get_json() or {}
@@ -92,8 +100,17 @@ def user_register():
     if not username or not password:
         return jsonify({"code": 400, "msg": "用户名和密码不能为空"})
 
-    conn = get_db_connection()
+    conn = get_db_connection() # 创建数据库连接
     cursor = conn.cursor(pymysql.cursors.DictCursor)
+    """
+    cursor游标
+    conn.cursor创建游标对象(专门用来执行 SQL、拿查询结果的工具)
+    pymysql.cursors.DictCursor 告诉 PyMySQL,查询结果别用默认元组，改成字典
+    execute执行sql
+    conn.commit()提交事务
+    jsonify()，Flask 把 Python 字典/列表转换成 HTTP JSON 响应对象的方法
+    """
+
     try:
         cursor.execute("SELECT user_id FROM user WHERE username = %s", (username,))
         if cursor.fetchone():
@@ -104,36 +121,48 @@ def user_register():
             (username, generate_password_hash(password), nickname),
         )
         conn.commit()
+        """
+        lastrowid 是“当前连接最近一次 INSERT 生成的自增主键值”。
+        用途：注册成功后立即知道新用户 ID。
+        """
         return jsonify(
             {
                 "code": 200,
                 "msg": "注册成功",
                 "data": {
-                    "user_id": cursor.lastrowid,
+                    "user_id": cursor.lastrowid, 
                     "username": username,
                     "nickname": nickname,
                 },
             }
         )
     except Exception as exc:
-        conn.rollback()
+        conn.rollback() # 事务回滚。撤销当前事务里未提交的修改，防止写了一半的脏数据
         return jsonify({"code": 500, "msg": f"注册失败：{str(exc)}"})
     finally:
         cursor.close()
-        conn.close()
+        conn.close() # cursor依赖conn 先关游标再关连接
 
-
+"""
+登录函数：
+接受用户名密码 
+-> 去数据库找用户 
+-> 校验密码 
+-> 通过就把用户ID记到 Session（登录态）
+-> 返回“登录成功”和用户信息。
+"""
 @user_bp.route("/login", methods=["POST"])
+
 def user_login():
-    """Login and establish a server-side session."""
-    data = request.get_json() or {}
+
+    data = request.get_json() or {} # 把 HTTP 请求体里的 JSON 解析成 Python 字典
     username = data.get("username")
     password = data.get("password")
 
     if not username or not password:
         return jsonify({"code": 400, "msg": "用户名和密码不能为空"})
 
-    conn = get_db_connection()
+    conn = get_db_connection() # 连接数据库
     cursor = conn.cursor(pymysql.cursors.DictCursor)
     try:
         cursor.execute(
@@ -146,18 +175,19 @@ def user_login():
         )
         user = cursor.fetchone()
 
-        if not user:
+        if not user: # 查不到
             return jsonify({"code": 400, "msg": "用户名或密码错误"})
 
-        if user["status"] == 0:
+        if user["status"] == 0: # 状态为0
             return jsonify({"code": 403, "msg": "您的账号已被禁用，请联系管理员"})
 
-        if not _verify_and_upgrade_password(cursor, conn, user, password):
+        if not _verify_and_upgrade_password(cursor, conn, user, password): # 调用封装函数验证密码
             return jsonify({"code": 400, "msg": "用户名或密码错误"})
+        """写入session，建立登录态"""
+        session.clear() # 先清理旧会话，降低会话污染风险
+        session["user_id"] = user["user_id"] # 把当前登录用户ID保存到服务端会话中，后续接口通过 Session 判断“你是谁”
 
-        session.clear()
-        session["user_id"] = user["user_id"]
-
+        """_serialize_user(user) 做字段整理和时间格式化。"""
         return jsonify({"code": 200, "msg": "登录成功", "data": _serialize_user(user)})
     except Exception as exc:
         return jsonify({"code": 500, "msg": f"登录失败：{str(exc)}"})
@@ -165,25 +195,35 @@ def user_login():
         cursor.close()
         conn.close()
 
-
+"""退出账号"""
 @user_bp.route("/logout", methods=["POST"])
+
 def user_logout():
-    """Clear the current session."""
-    session.clear()
+    session.clear() #删除当前会话（session）中的所有键值，销毁该用户在本次会话中的认证状态 
     return jsonify({"code": 200, "msg": "退出成功"})
 
 
 @user_bp.route("/me", methods=["GET"])
-@login_required
+@login_required # 认证拦截器
+# 从当前请求上下文里拿已认证用户对象
 def get_current_user_profile():
-    """Return the current logged-in user's profile."""
-    return jsonify({"code": 200, "msg": "获取成功", "data": _serialize_user(get_current_user())})
+# _serialize_user() 做输出标准化（字段筛选/时间格式化），避免直接把数据库原始对象暴露给前端
+    return jsonify({"code": 200, "msg": "获取成功",
+                    "data": _serialize_user(get_current_user())})
 
-
+"""
+ 
+如果直接返回preference_row，会有 4 个问题：
+可能是 None，前端要到处判空。
+字段值可能脏（大小写、分隔符、非法值）。
+缺少前端易用字段（如列表形式、布尔标记）。
+不同接口返回格式不一致，前端逻辑会很乱。
+"""
 @user_bp.route("/preference", methods=["GET"])
 @login_required
+# 读取当前登录用户的偏好设置
 def get_user_preference():
-    """Return the current user's saved preference or a default value."""
+    # 从“当前登录用户对象”里取 user_id
     user_id = get_current_user()["user_id"]
 
     conn = get_db_connection()
@@ -194,7 +234,7 @@ def get_user_preference():
             {
                 "code": 200,
                 "msg": "获取成功",
-                "data": serialize_user_preference(preference_row),
+                "data": serialize_user_preference(preference_row), # 清洗和标准化
             }
         )
     except Exception as exc:
@@ -203,28 +243,35 @@ def get_user_preference():
         cursor.close()
         conn.close()
 
-
+"""
+这是一个“当前用户偏好的 upsert 接口（创建或更新）”，
+并且实现了“部分更新（partial update）+ 数据归一化（normalization）”。
+"""
 @user_bp.route("/preference", methods=["POST"])
 @login_required
+
 def save_user_preference():
-    """Create or update the current user's preference record."""
+    """从当前登录用户对象(dict)里取 user_id"""
     user_id = get_current_user()["user_id"]
     data = request.get_json() or {}
 
     conn = get_db_connection()
     cursor = conn.cursor(pymysql.cursors.DictCursor)
+
     try:
         if not _user_preference_table_exists(cursor):
             return jsonify({"code": 500, "msg": "user_preference 表不存在，请先执行建表 SQL"})
 
         existing_row = _fetch_user_preference_row(cursor, user_id) or {}
-
-        preferred_genres = normalize_preferred_genres(
+        
+        preferred_genres = normalize_preferred_genres( # 统一格式化
             data.get("preferred_genres", existing_row.get("preferred_genres", ""))
         )
+        """era_preference年代偏好"""
         era_preference = normalize_era_preference(
             data.get("era_preference", existing_row.get("era_preference", "all"))
         )
+        """onboarding_completed是否完成首次偏好引导"""
         if "onboarding_completed" in data:
             onboarding_completed = normalize_onboarding_completed(data.get("onboarding_completed"))
         else:
@@ -264,8 +311,9 @@ def save_user_preference():
 
 @user_bp.route("/update-nickname", methods=["POST"])
 @login_required
+# 更新昵称
 def update_nickname():
-    """Update the nickname displayed in the frontend."""
+
     data = request.get_json() or {}
     new_nickname = data.get("nickname")
     current_user = get_current_user()
@@ -280,7 +328,9 @@ def update_nickname():
             "UPDATE user SET nickname = %s WHERE user_id = %s",
             (new_nickname, current_user["user_id"]),
         )
+
         conn.commit()
+
         return jsonify({"code": 200, "msg": "修改成功", "data": {"nickname": new_nickname}})
     except Exception as exc:
         conn.rollback()
@@ -292,8 +342,9 @@ def update_nickname():
 
 @user_bp.route("/change-password", methods=["POST"])
 @login_required
+# 函数说明：处理「change_password」相关逻辑。
 def change_password():
-    """Change the current user's password after verifying the old one."""
+
     data = request.get_json() or {}
     old_password = data.get("old_password")
     new_password = data.get("new_password")
@@ -326,6 +377,7 @@ def change_password():
 
 @user_bp.route("/stats", methods=["GET"])
 @login_required
+# 函数说明：获取「get_user_stats」相关逻辑。
 def get_user_stats():
     """Return the counts shown on the user center page."""
     user_id = get_current_user()["user_id"]

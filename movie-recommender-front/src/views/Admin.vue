@@ -1,3 +1,4 @@
+<!-- 文件说明：前端页面组件：Admin 页面，负责对应业务页面的展示与交互。 -->
 <template>
   <div class="admin-page">
     <PageContainer wide>
@@ -747,6 +748,7 @@ const handleMenuSelect = key => {
   refreshCurrentList()
 }
 
+// 函数说明：处理「refreshCurrentList」相关逻辑。
 const refreshCurrentList = () => {
   switch (activeMenu.value) {
     case 'dashboard':
@@ -766,16 +768,19 @@ const refreshCurrentList = () => {
   }
 }
 
+// 函数说明：处理「handleMovieSearch」相关逻辑。
 const handleMovieSearch = () => {
   moviePage.value = 1
   getMovies()
 }
 
+// 函数说明：处理「handleMovieFilterChange」相关逻辑。
 const handleMovieFilterChange = () => {
   moviePage.value = 1
   getMovies()
 }
 
+// 函数说明：处理「getDashboardStats」相关逻辑。
 const getDashboardStats = async () => {
   loading.value = true
   try {
@@ -794,6 +799,7 @@ const getDashboardStats = async () => {
   }
 }
 
+// 函数说明：处理「getMovies」相关逻辑。
 const getMovies = async () => {
   tableLoading.value = true
   try {
@@ -821,6 +827,7 @@ const getMovies = async () => {
   }
 }
 
+// 函数说明：处理「showAddMovieDialog」相关逻辑。
 const showAddMovieDialog = () => {
   isEditMovie.value = false
   movieForm.value = {
@@ -842,6 +849,7 @@ const showEditMovieDialog = row => {
   movieDialogVisible.value = true
 }
 
+// 函数说明：处理「submitMovieForm」相关逻辑。
 const submitMovieForm = async () => {
   if (!movieForm.value.title) {
     ElMessage.warning('请输入电影名称')
@@ -890,6 +898,7 @@ const toggleMovieStatus = async row => {
   }
 }
 
+// 函数说明：处理「getMovieFilterOptions」相关逻辑。
 const getMovieFilterOptions = async () => {
   try {
     const res = await request.get('/admin/movie/filter-options')
@@ -932,6 +941,7 @@ const showWatchSourceDialog = row => {
   getWatchSources()
 }
 
+// 函数说明：处理「getWatchSources」相关逻辑。
 const getWatchSources = async () => {
   if (!selectedWatchMovie.value?.movie_id) return
   watchSourceLoading.value = true
@@ -950,6 +960,7 @@ const getWatchSources = async () => {
   }
 }
 
+// 函数说明：处理「showAddWatchSourceForm」相关逻辑。
 const showAddWatchSourceForm = () => {
   if (!selectedWatchMovie.value?.movie_id) return
   isEditWatchSource.value = false
@@ -963,6 +974,7 @@ const showEditWatchSourceForm = row => {
   watchSourceFormVisible.value = true
 }
 
+// 函数说明：处理「submitWatchSourceForm」相关逻辑。
 const submitWatchSourceForm = async () => {
   if (!watchSourceForm.value.platform_name.trim()) {
     ElMessage.warning('请输入平台名称')
@@ -1011,16 +1023,19 @@ const deleteWatchSource = async row => {
   }
 }
 
+// 函数说明：处理「handleUserSearch」相关逻辑。
 const handleUserSearch = () => {
   userPage.value = 1
   getUsers()
 }
 
+// 函数说明：处理「handleUserFilterChange」相关逻辑。
 const handleUserFilterChange = () => {
   userPage.value = 1
   getUsers()
 }
 
+// 函数说明：处理「getUsers」相关逻辑。
 const getUsers = async () => {
   tableLoading.value = true
   try {
@@ -1086,6 +1101,7 @@ const toggleUserStatus = async row => {
   }
 }
 
+// 函数说明：处理「getComments」相关逻辑。
 const getComments = async () => {
   tableLoading.value = true
   try {
@@ -1113,11 +1129,13 @@ const getComments = async () => {
   }
 }
 
+// 函数说明：处理「handleCommentFilterChange」相关逻辑。
 const handleCommentFilterChange = () => {
   commentPage.value = 1
   getComments()
 }
 
+// 函数说明：处理「approvePendingComments」相关逻辑。
 const approvePendingComments = async () => {
   try {
     await ElMessageBox.confirm('确定要通过所有待审核评论吗？', '全部通过', {
@@ -1144,6 +1162,7 @@ const approvePendingComments = async () => {
   }
 }
 
+// 函数说明：处理「updateCommentStatus」相关逻辑。
 const updateCommentStatus = async (row, status) => {
   try {
     const res = await request.post('/admin/comment/toggle-status', {
@@ -1186,6 +1205,7 @@ const deleteComment = async row => {
   }
 }
 
+// 函数说明：处理「handleLogout」相关逻辑。
 const handleLogout = () => {
   request.post('/user/logout').finally(() => {
     localStorage.removeItem('userInfo')

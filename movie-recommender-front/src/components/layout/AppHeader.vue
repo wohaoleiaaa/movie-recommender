@@ -1,3 +1,4 @@
+﻿<!-- 文件说明：前端通用组件：AppHeader 组件，用于复用界面结构或业务片段。 -->
 <template>
   <header class="app-header surface-panel">
     <div class="brand-block">

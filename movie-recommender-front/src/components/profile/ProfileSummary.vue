@@ -1,3 +1,4 @@
+﻿<!-- 文件说明：前端通用组件：ProfileSummary 组件，用于复用界面结构或业务片段。 -->
 <template>
   <section class="profile-summary surface-panel">
     <div class="profile-summary__hero">

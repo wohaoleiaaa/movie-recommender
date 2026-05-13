@@ -1,3 +1,5 @@
+"""文件说明：数据导入脚本：从 TMDB 拉取电影数据并写入本地数据库。"""
+
 """
 import_tmdb_movies.py - 从 TMDB 导入中文电影数据。
 
@@ -24,6 +26,7 @@ TMDB_BASE_URL = "https://api.themoviedb.org/3"
 TMDB_MAX_PAGE_LIMIT = 500
 
 
+# 函数说明：处理「_get_int_env」相关逻辑。
 def _get_int_env(name, default):
     value = os.getenv(name)
     if value is None:
@@ -34,6 +37,7 @@ def _get_int_env(name, default):
         return default
 
 
+# 函数说明：处理「_get_float_env」相关逻辑。
 def _get_float_env(name, default):
     value = os.getenv(name)
     if value is None:
@@ -66,6 +70,7 @@ DISCOVER_PAGES_PER_YEAR = max(
 DISCOVER_SORT_BY = os.getenv("TMDB_DISCOVER_SORT_BY", "popularity.desc").strip() or "popularity.desc"
 
 
+# 函数说明：规范化「_normalize_year_range」相关逻辑。
 def _normalize_year_range():
     start_year = DISCOVER_YEAR_START
     end_year = DISCOVER_YEAR_END
@@ -74,6 +79,7 @@ def _normalize_year_range():
     return start_year, end_year
 
 
+# 函数说明：解析「_parse_discover_years」相关逻辑。
 def _parse_discover_years(raw_value):
     """Parse discover year input like 2024 / 2020-2024 / 2020,2022,2024."""
     raw = (raw_value or "").strip()
@@ -113,6 +119,7 @@ def _parse_discover_years(raw_value):
     return sorted(parsed_years)
 
 
+# 函数说明：处理「_get_default_discover_years」相关逻辑。
 def _get_default_discover_years():
     if DISCOVER_YEAR_SELECTION:
         return _parse_discover_years(DISCOVER_YEAR_SELECTION)
@@ -121,6 +128,7 @@ def _get_default_discover_years():
     return list(range(start_year, end_year + 1))
 
 
+# 函数说明：处理「_format_discover_years」相关逻辑。
 def _format_discover_years(years):
     if not years:
         return ""
@@ -142,6 +150,7 @@ def _format_discover_years(years):
     return ", ".join(segments)
 
 
+# 函数说明：处理「_prompt_discover_years」相关逻辑。
 def _prompt_discover_years():
     default_years = _get_default_discover_years()
     default_year_text = _format_discover_years(default_years)
@@ -160,11 +169,13 @@ def _prompt_discover_years():
             print(f"输入有误：{exc}，请重新输入。")
 
 
+# 函数说明：获取「get_db_connection」相关逻辑。
 def get_db_connection():
     """创建数据库连接。"""
     return pymysql.connect(**DB_CONFIG)
 
 
+# 函数说明：处理「clear_database」相关逻辑。
 def clear_database():
     """清空与电影导入相关的数据表，保留管理员用户。"""
     print("\n正在清空数据库...")
@@ -199,6 +210,7 @@ def clear_database():
         conn.close()
 
 
+# 函数说明：处理「recreate_admin」相关逻辑。
 def recreate_admin():
     """在重置导入时补齐默认管理员账号。"""
     print("正在检查管理员账户...")
@@ -228,6 +240,7 @@ def recreate_admin():
         conn.close()
 
 
+# 函数说明：处理「_request_tmdb」相关逻辑。
 def _request_tmdb(path, params, error_label):
     """统一处理 TMDB 请求与重试。"""
     url = f"{TMDB_BASE_URL}{path}"
@@ -269,6 +282,7 @@ def _request_tmdb(path, params, error_label):
     return None
 
 
+# 函数说明：获取「get_popular_movies」相关逻辑。
 def get_popular_movies(page=1):
     """获取热门电影列表。"""
     data = _request_tmdb(
@@ -279,6 +293,7 @@ def get_popular_movies(page=1):
     return data or {"results": []}
 
 
+# 函数说明：获取「get_discover_movies」相关逻辑。
 def get_discover_movies(page=1, year=None):
     """按 discover 接口获取电影列表，可按年份抓取。"""
     params = {
@@ -299,6 +314,7 @@ def get_discover_movies(page=1, year=None):
     return data or {"results": [], "total_pages": 0}
 
 
+# 函数说明：获取「get_movie_details」相关逻辑。
 def get_movie_details(movie_id):
     """获取电影详情。"""
     return _request_tmdb(
@@ -308,6 +324,7 @@ def get_movie_details(movie_id):
     )
 
 
+# 函数说明：解析「parse_movie_data」相关逻辑。
 def parse_movie_data(tmdb_data):
     """将 TMDB 电影详情整理成数据库结构。"""
     if not tmdb_data:
@@ -349,6 +366,7 @@ def parse_movie_data(tmdb_data):
     }
 
 
+# 函数说明：保存「save_movie_to_db」相关逻辑。
 def save_movie_to_db(movie_data):
     """保存电影到数据库。"""
     if not movie_data:
@@ -397,6 +415,7 @@ def save_movie_to_db(movie_data):
         conn.close()
 
 
+# 函数说明：处理「_print_tmdb_key_setup_hint」相关逻辑。
 def _print_tmdb_key_setup_hint():
     print("\n错误：未检测到 TMDB_API_KEY。")
     print("  1. 访问 https://www.themoviedb.org/signup 注册并申请 API Key")
@@ -405,6 +424,7 @@ def _print_tmdb_key_setup_hint():
     print("  4. 重新运行当前脚本")
 
 
+# 函数说明：处理「_get_existing_movie_count」相关逻辑。
 def _get_existing_movie_count():
     conn = get_db_connection()
     cursor = conn.cursor(pymysql.cursors.DictCursor)
@@ -416,6 +436,7 @@ def _get_existing_movie_count():
         conn.close()
 
 
+# 函数说明：处理「_resolve_import_source」相关逻辑。
 def _resolve_import_source(choice):
     raw = (choice or "").strip().lower()
     if not raw:
@@ -426,6 +447,7 @@ def _resolve_import_source(choice):
     return "popular"
 
 
+# 函数说明：处理「_collect_movies_from_popular」相关逻辑。
 def _collect_movies_from_popular():
     all_movies = []
     seen_ids = set()
@@ -460,6 +482,7 @@ def _collect_movies_from_popular():
     return all_movies
 
 
+# 函数说明：处理「_collect_movies_from_discover」相关逻辑。
 def _collect_movies_from_discover(years=None):
     all_movies = []
     seen_ids = set()
@@ -515,6 +538,7 @@ def _collect_movies_from_discover(years=None):
     return all_movies
 
 
+# 函数说明：处理「_collect_movies_from_discover」相关逻辑。
 def _collect_movies_from_discover(years=None):
     all_movies = []
     seen_ids = set()
@@ -570,12 +594,14 @@ def _collect_movies_from_discover(years=None):
     return all_movies
 
 
+# 函数说明：处理「_collect_movie_candidates」相关逻辑。
 def _collect_movie_candidates(source_mode, discover_years=None):
     if source_mode == "discover":
         return _collect_movies_from_discover(discover_years)
     return _collect_movies_from_popular()
 
 
+# 函数说明：处理「import_movies」相关逻辑。
 def import_movies():
     """导入主流程。"""
     print("=" * 60)
@@ -697,6 +723,7 @@ def import_movies():
         traceback.print_exc()
 
 
+# 函数说明：处理「import_movies」相关逻辑。
 def import_movies():
     """导入主流程。"""
     print("=" * 60)

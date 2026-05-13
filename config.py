@@ -1,3 +1,5 @@
+"""文件说明：后端配置中心：统一加载环境变量并提供数据库、会话和运行配置。"""
+
 """后端运行配置集中定义。"""
 
 import os
@@ -7,6 +9,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent
 
 
+# 函数说明：加载「_load_local_env」相关逻辑。
 def _load_local_env():
     """在不额外引入依赖的前提下，支持从项目根目录读取 .env。"""
     env_path = PROJECT_ROOT / ".env"
@@ -29,6 +32,7 @@ def _load_local_env():
 _load_local_env()
 
 
+# 函数说明：处理「_get_int」相关逻辑。
 def _get_int(name, default):
     """读取整数环境变量，缺失或格式错误时回退到默认值。"""
     try:
@@ -37,6 +41,7 @@ def _get_int(name, default):
         return default
 
 
+# 函数说明：处理「_get_bool」相关逻辑。
 def _get_bool(name, default):
     """读取布尔型环境变量，只识别少量常见真值写法。"""
     value = os.getenv(name)

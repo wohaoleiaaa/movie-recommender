@@ -1,3 +1,5 @@
+"""文件说明：交互模块接口：处理评分、收藏、评论和浏览历史。"""
+
 """用户交互相关接口，例如评分、收藏、评论。"""
 
 from threading import Thread
@@ -15,6 +17,7 @@ interact_bp = Blueprint("interact", __name__)
 # 评分、收藏、评论、浏览历史
 @interact_bp.route("/rate", methods=["POST"])
 @login_required
+# 函数说明：处理「user_rate_movie」相关逻辑。
 def user_rate_movie():
     """写入评分，并刷新缓存中的推荐矩阵。"""
     data = request.get_json() or {}
@@ -101,6 +104,7 @@ def user_rate_movie():
 
 @interact_bp.route("/favorite/toggle", methods=["POST"])
 @login_required
+# 函数说明：切换「toggle_favorite」相关逻辑。
 def toggle_favorite():
     """切换当前用户对某部电影的收藏状态。"""
     data = request.get_json() or {}
@@ -151,6 +155,7 @@ def toggle_favorite():
 
 @interact_bp.route("/favorites", methods=["GET"])
 @login_required
+# 函数说明：获取「get_favorites」相关逻辑。
 def get_favorites():
     """返回分页后的收藏列表。"""
     user_id = get_current_user()["user_id"]
@@ -203,6 +208,7 @@ def get_favorites():
 
 @interact_bp.route("/comment", methods=["POST"])
 @login_required
+# 函数说明：新增「add_comment」相关逻辑。
 def add_comment():
     """为电影新增一条用户评论。"""
     data = request.get_json() or {}
@@ -234,6 +240,7 @@ def add_comment():
 
 
 @interact_bp.route("/comments/<int:movie_id>", methods=["GET"])
+# 函数说明：获取「get_comments」相关逻辑。
 def get_comments(movie_id):
     """返回某部电影分页后的可见评论。"""
     page = int(request.args.get("page", 1))
@@ -287,6 +294,7 @@ def get_comments(movie_id):
 
 @interact_bp.route("/history", methods=["POST"])
 @login_required
+# 函数说明：新增「add_history」相关逻辑。
 def add_history():
     """用户打开电影时写入一条浏览历史。"""
     data = request.get_json() or {}
@@ -315,6 +323,7 @@ def add_history():
 
 @interact_bp.route("/history", methods=["GET"])
 @login_required
+# 函数说明：获取「get_history」相关逻辑。
 def get_history():
     """返回分页后的浏览历史。"""
     user_id = get_current_user()["user_id"]
@@ -371,6 +380,7 @@ def get_history():
 
 @interact_bp.route("/ratings", methods=["GET"])
 @login_required
+# 函数说明：获取「get_user_ratings」相关逻辑。
 def get_user_ratings():
     """返回用户中心展示的评分历史。"""
     user_id = get_current_user()["user_id"]

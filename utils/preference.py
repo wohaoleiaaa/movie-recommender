@@ -1,3 +1,5 @@
+"""文件说明：偏好处理工具：统一类型偏好、年代偏好和序列化逻辑。"""
+
 """用户偏好与电影年代规则相关的通用工具。"""
 
 from datetime import datetime
@@ -10,11 +12,13 @@ EARLIEST_VALID_RELEASE_YEAR = 1888
 VALID_ERA_PREFERENCES = {"new", "old", "all"}
 
 
+# 函数说明：获取「get_current_year」相关逻辑。
 def get_current_year():
     """返回当前年份。"""
     return datetime.now().year
 
 
+# 函数说明：规范化「normalize_preferred_genres」相关逻辑。
 def normalize_preferred_genres(raw_value):
     """将偏好类型统一整理为以 | 分隔的字符串。"""
     if raw_value is None:
@@ -47,6 +51,7 @@ def normalize_preferred_genres(raw_value):
     return "|".join(normalized_items)
 
 
+# 函数说明：拆分「split_preferred_genres」相关逻辑。
 def split_preferred_genres(raw_value):
     """将偏好类型拆分为列表。"""
     normalized = normalize_preferred_genres(raw_value)
@@ -55,6 +60,7 @@ def split_preferred_genres(raw_value):
     return [item for item in normalized.split("|") if item]
 
 
+# 函数说明：规范化「normalize_era_preference」相关逻辑。
 def normalize_era_preference(value):
     """统一年代偏好取值，不合法时回退为 all。"""
     normalized = str(value or "all").strip().lower()
@@ -63,6 +69,7 @@ def normalize_era_preference(value):
     return normalized
 
 
+# 函数说明：规范化「normalize_onboarding_completed」相关逻辑。
 def normalize_onboarding_completed(value):
     """统一首次引导完成标记。"""
     if isinstance(value, bool):
@@ -77,6 +84,7 @@ def normalize_onboarding_completed(value):
     return 0
 
 
+# 函数说明：获取「get_era_rule_meta」相关逻辑。
 def get_era_rule_meta(current_year=None):
     """返回前后端共用的年代划分说明。"""
     current_year = current_year or get_current_year()
@@ -96,6 +104,7 @@ def get_era_rule_meta(current_year=None):
     }
 
 
+# 函数说明：提取「extract_release_year」相关逻辑。
 def extract_release_year(release_value, current_year=None):
     """从年份或日期字符串中提取有效上映年份。"""
     current_year = current_year or get_current_year()
@@ -120,6 +129,7 @@ def extract_release_year(release_value, current_year=None):
     return release_year
 
 
+# 函数说明：分类「classify_movie_era」相关逻辑。
 def classify_movie_era(release_value, current_year=None):
     """按动态年份窗口将电影划分为 new / old / middle。"""
     current_year = current_year or get_current_year()
@@ -134,6 +144,7 @@ def classify_movie_era(release_value, current_year=None):
     return "middle"
 
 
+# 函数说明：构建「build_default_user_preference」相关逻辑。
 def build_default_user_preference():
     """返回默认用户偏好。"""
     return {
@@ -143,6 +154,7 @@ def build_default_user_preference():
     }
 
 
+# 函数说明：序列化「serialize_user_preference」相关逻辑。
 def serialize_user_preference(row):
     """将数据库记录整理为统一返回结构。"""
     default_value = build_default_user_preference()
@@ -168,6 +180,7 @@ def serialize_user_preference(row):
     }
 
 
+# 函数说明：判断「has_active_preference」相关逻辑。
 def has_active_preference(preference_data):
     """判断用户是否设置了可用于推荐加权的偏好。"""
     preference = serialize_user_preference(preference_data)

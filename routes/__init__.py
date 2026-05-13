@@ -1,3 +1,5 @@
+﻿"""文件说明：路由注册模块：集中维护所有业务蓝图及其 URL 前缀。"""
+
 """按业务模块组织的 Flask 蓝图集合。"""
 
 from .admin_routes import admin_bp

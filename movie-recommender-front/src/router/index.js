@@ -1,3 +1,5 @@
+// 文件说明：前端路由配置：定义页面路由与登录/权限守卫。
+
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from '../views/Home.vue'
 import AllMovies from '../views/AllMovies.vue'
@@ -76,6 +78,7 @@ const router = createRouter({
   }
 })
 
+// 函数说明：处理「readLocalUser」相关逻辑。
 const readLocalUser = () => {
   const local = localStorage.getItem('userInfo')
   if (!local) return null

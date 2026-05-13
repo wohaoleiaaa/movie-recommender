@@ -1,3 +1,5 @@
+"""文件说明：推荐引擎核心：构建模型状态并实现内容、协同、SVD 与混合推荐。"""
+
 """Shared recommendation engine state and helpers."""
 
 from threading import RLock
@@ -55,6 +57,7 @@ content_movie_id_to_idx = {}
 _state_lock = RLock()
 
 
+# 函数说明：从数据库加载上架电影基础信息，供推荐模型使用。
 def _load_movies(sql_engine):
     """Load active movie features used by recommendation logic."""
     return pd.read_sql(
@@ -68,10 +71,12 @@ def _load_movies(sql_engine):
     )
 
 
+# 函数说明：加载用户评分数据，作为协同过滤和 SVD 的输入。
 def _load_ratings(sql_engine):
     return pd.read_sql("SELECT user_id, movie_id, rating FROM user_rating", sql_engine)
 
 
+# 函数说明：加载电影标签表（若不存在则返回空表）。
 def _load_tags(sql_engine):
     has_tags = pd.read_sql("SHOW TABLES LIKE 'movie_tag'", sql_engine).shape[0] > 0
     if has_tags:
@@ -79,6 +84,7 @@ def _load_tags(sql_engine):
     return pd.DataFrame(columns=["user_id", "movie_id", "tag"])
 
 
+# 函数说明：清洗文本字段，统一分隔符和空白字符。
 def _normalize_content_text(value):
     """Normalize separators and whitespace in content fields."""
     if pd.isna(value):
@@ -103,6 +109,7 @@ def _normalize_content_text(value):
     return " ".join(text.split())
 
 
+# 函数说明：通过重复文本来提高某个字段的特征权重。
 def _repeat_weighted_text(text, repeat_count):
     """Approximate field importance with simple repeated concatenation."""
     if not text or repeat_count <= 0:
@@ -110,6 +117,7 @@ def _repeat_weighted_text(text, repeat_count):
     return " ".join([text] * repeat_count)
 
 
+# 函数说明：拼接类型/导演/演员/简介，生成电影内容特征文本。
 def _build_movie_content(row):
     """
     Build the text used by the content model.
@@ -138,6 +146,7 @@ def _build_movie_content(row):
     return " ".join(part for part in parts if part)
 
 
+# 函数说明：把分数统一归一化到 0-1，便于多路分数融合。
 def _normalize_score_series(scores):
     """Normalize one score series into a stable 0-1 range."""
     if len(scores) == 0:
@@ -152,6 +161,7 @@ def _normalize_score_series(scores):
     return scores * 0
 
 
+# 函数说明：基于评分构建用户-电影矩阵、物品相似度和 SVD 预测矩阵。
 def _build_rating_models(ratings_df):
     """Build collaborative filtering and matrix factorization state."""
     rating_state = {
@@ -205,6 +215,7 @@ def _build_rating_models(ratings_df):
     return rating_state
 
 
+# 函数说明：基于电影文本构建 TF-IDF 向量和内容相似度矩阵。
 def _build_content_model(movies_df):
     """Build the TF-IDF content similarity matrix."""
     if len(movies_df) == 0:
@@ -237,6 +248,7 @@ def _build_content_model(movies_df):
     }
 
 
+# 函数说明：给某部种子电影累加偏好权重。
 def _add_seed_weight(seed_weights, movie_id, weight):
     """Accumulate one positive content seed weight."""
     if movie_id is None or weight <= 0:
@@ -244,6 +256,7 @@ def _add_seed_weight(seed_weights, movie_id, weight):
     seed_weights[movie_id] = seed_weights.get(movie_id, 0.0) + float(weight)
 
 
+# 函数说明：按最近浏览时间给历史电影分配权重。
 def _build_history_seed_weights(history_movie_ids):
     """Assign recency-aware weights to recent browse history."""
     history_movie_ids = [movie_id for movie_id in history_movie_ids if movie_id is not None]
@@ -263,6 +276,7 @@ def _build_history_seed_weights(history_movie_ids):
     return weighted_history
 
 
+# 函数说明：汇总评分/收藏/历史行为，生成内容推荐的种子权重。
 def build_content_seed_weights(
     user_id,
     ratings_df,
@@ -301,6 +315,7 @@ def build_content_seed_weights(
     return seed_weights
 
 
+# 函数说明：用种子电影和内容相似度计算候选电影分数。
 def get_content_scores(seed_movie_weights, state=None):
     """Score active movies with the cached content similarity matrix."""
     state = state or get_state()
@@ -323,6 +338,7 @@ def get_content_scores(seed_movie_weights, state=None):
     return _normalize_score_series(scores)
 
 
+# 函数说明：根据类型匹配度计算偏好加权倍率。
 def _genre_preference_multiplier(movie_genres, preferred_genre_set):
     """Calculate a soft multiplier from genre overlap."""
     if not preferred_genre_set:
@@ -340,6 +356,7 @@ def _genre_preference_multiplier(movie_genres, preferred_genre_set):
     return 1.0 + boost
 
 
+# 函数说明：根据年代偏好计算偏好加权倍率。
 def _era_preference_multiplier(release_date, era_preference):
     """Calculate a soft multiplier from era preference."""
     normalized_era_preference = normalize_era_preference(era_preference)
@@ -347,6 +364,7 @@ def _era_preference_multiplier(release_date, era_preference):
     return ERA_PREFERENCE_WEIGHTS[normalized_era_preference].get(movie_era, 1.0)
 
 
+# 函数说明：把用户偏好倍率应用到推荐分数上。
 def apply_preference_weights(
     scores,
     preferred_genres="",
@@ -376,6 +394,7 @@ def apply_preference_weights(
     return weighted_scores
 
 
+# 函数说明：返回内容推荐结果（支持排除已看并截取 TopN）。
 def get_content_recommendations(
     seed_movie_weights,
     top_n=10,
@@ -399,6 +418,7 @@ def get_content_recommendations(
     return scores.sort_values(ascending=False).head(top_n).index.tolist()
 
 
+# 函数说明：计算冷启动场景的基础热度分数。
 def get_cold_start_scores(state=None):
     """Build base popularity scores for cold-start ranking."""
     state = state or get_state()
@@ -453,6 +473,7 @@ def get_cold_start_scores(state=None):
     return normalized_scores
 
 
+# 函数说明：在冷启动下结合偏好返回推荐结果。
 def get_cold_start_recommendations(
     top_n=10,
     exclude_movie_ids=None,
@@ -475,6 +496,7 @@ def get_cold_start_recommendations(
     return scores.sort_values(ascending=False).head(top_n).index.tolist()
 
 
+# 函数说明：组装完整推荐状态（数据表 + 各类模型矩阵）。
 def _build_state(movies_df, ratings_df, tags_df):
     state = {"movies": movies_df, "ratings": ratings_df, "tags": tags_df}
     state.update(_build_rating_models(ratings_df))
@@ -482,6 +504,7 @@ def _build_state(movies_df, ratings_df, tags_df):
     return state
 
 
+# 函数说明：把新状态一次性写入全局缓存，供接口读取。
 def _apply_state(state):
     global movies, ratings, tags
     global user_movie_matrix, item_sim_matrix, item_movie_id_to_idx
@@ -500,6 +523,7 @@ def _apply_state(state):
         content_movie_id_to_idx = state["content_movie_id_to_idx"]
 
 
+# 函数说明：全量加载数据库并构建完整推荐状态。
 def _load_full_state():
     sql_engine = get_sqlalchemy_engine()
     movies_df = _load_movies(sql_engine)
@@ -508,6 +532,7 @@ def _load_full_state():
     return _build_state(movies_df, ratings_df, tags_df)
 
 
+# 函数说明：仅刷新评分相关模型，复用现有电影内容状态。
 def _load_rating_only_state():
     sql_engine = get_sqlalchemy_engine()
     ratings_df = _load_ratings(sql_engine)
@@ -528,6 +553,7 @@ def _load_rating_only_state():
     return state
 
 
+# 函数说明：获取当前推荐引擎的状态快照。
 def get_state():
     """Return one stable recommendation state snapshot."""
     with _state_lock:
@@ -545,6 +571,7 @@ def get_state():
         }
 
 
+# 函数说明：后端启动时初始化推荐引擎缓存。
 def initialize_recommender():
     """Load database data and initialize cached recommendation structures."""
     print("Initializing recommendation engine...")
@@ -553,6 +580,7 @@ def initialize_recommender():
     print("Recommendation engine initialized.")
 
 
+# 函数说明：全量刷新推荐引擎状态（电影 + 评分 + 内容模型）。
 def refresh_all():
     """Rebuild full recommendation state after movie or rating changes."""
     print("Refreshing full recommendation engine state...")
@@ -566,6 +594,7 @@ def refresh_all():
         return False
 
 
+# 函数说明：融合 ItemCF、SVD、内容分数，产出最终推荐列表。
 def hybrid_recommend(
     user_id,
     top_n=10,
@@ -645,6 +674,7 @@ def hybrid_recommend(
     return final_scores.sort_values(ascending=False).head(top_n).index.tolist()
 
 
+# 函数说明：仅刷新评分驱动的推荐模型。
 def refresh_ratings():
     """Reload rating data and rebuild rating-dependent models."""
     print("Refreshing rating-based recommendation models...")

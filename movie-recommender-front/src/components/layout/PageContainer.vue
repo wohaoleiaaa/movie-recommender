@@ -1,3 +1,4 @@
+﻿<!-- 文件说明：前端通用组件：PageContainer 组件，用于复用界面结构或业务片段。 -->
 <template>
   <div class="page-container" :class="{ 'page-container--wide': wide }">
     <slot />

@@ -1,3 +1,4 @@
+﻿<!-- 文件说明：前端通用组件：MovieCard 组件，用于复用界面结构或业务片段。 -->
 <template>
   <article class="movie-card card-hover" :class="`movie-card--${variant}`" @click="$emit('select', movie)">
     <div class="poster-shell">

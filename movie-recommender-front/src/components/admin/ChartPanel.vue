@@ -1,3 +1,4 @@
+﻿<!-- 文件说明：前端通用组件：ChartPanel 组件，用于复用界面结构或业务片段。 -->
 <template>
   <section class="chart-panel surface-panel">
     <div class="chart-panel__head">

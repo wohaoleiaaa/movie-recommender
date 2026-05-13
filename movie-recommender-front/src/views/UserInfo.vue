@@ -1,3 +1,4 @@
+<!-- 文件说明：前端页面组件：UserInfo 页面，负责对应业务页面的展示与交互。 -->
 <template>
   <div class="user-info-page">
     <PageContainer>
@@ -173,7 +174,6 @@
         </el-form-item>
         <el-form-item label="邮箱">
           <el-input :model-value="userInfo.email || '未设置'" disabled />
-          <div class="field-note">当前后端仅支持昵称修改，因此这里保留展示，不做虚假的可编辑入口。</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -305,6 +305,7 @@ const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
 }
 
+// 函数说明：处理「getStats」相关逻辑。
 const getStats = async () => {
   const res = await request.get('/user/stats')
   if (res.code === 200) {
@@ -312,6 +313,7 @@ const getStats = async () => {
   }
 }
 
+// 函数说明：处理「getRatings」相关逻辑。
 const getRatings = async () => {
   const res = await request.get('/interact/ratings', {
     params: {
@@ -325,6 +327,7 @@ const getRatings = async () => {
   }
 }
 
+// 函数说明：处理「getFavorites」相关逻辑。
 const getFavorites = async () => {
   const res = await request.get('/interact/favorites', {
     params: {
@@ -338,6 +341,7 @@ const getFavorites = async () => {
   }
 }
 
+// 函数说明：处理「getHistories」相关逻辑。
 const getHistories = async () => {
   const res = await request.get('/interact/history', {
     params: {
@@ -351,6 +355,7 @@ const getHistories = async () => {
   }
 }
 
+// 函数说明：处理「getGenreOptions」相关逻辑。
 const getGenreOptions = async () => {
   try {
     const res = await request.get('/movie/genres')
@@ -362,6 +367,7 @@ const getGenreOptions = async () => {
   }
 }
 
+// 函数说明：处理「getPreferenceSettings」相关逻辑。
 const getPreferenceSettings = async () => {
   try {
     preferenceForm.value = await getUserPreference()
@@ -371,6 +377,7 @@ const getPreferenceSettings = async () => {
   }
 }
 
+// 函数说明：处理「savePreferenceSettings」相关逻辑。
 const savePreferenceSettings = async () => {
   preferenceSaving.value = true
   try {
@@ -388,11 +395,13 @@ const savePreferenceSettings = async () => {
   }
 }
 
+// 函数说明：处理「showEditDialog」相关逻辑。
 const showEditDialog = () => {
   editForm.value.nickname = userInfo.value.nickname || ''
   editDialogVisible.value = true
 }
 
+// 函数说明：处理「submitEdit」相关逻辑。
 const submitEdit = async () => {
   try {
     const res = await request.post('/user/update-nickname', {
@@ -444,6 +453,7 @@ const handleHistoryPageChange = page => {
   getHistories()
 }
 
+// 函数说明：处理「handleLogout」相关逻辑。
 const handleLogout = () => {
   request.post('/user/logout').finally(() => {
     localStorage.removeItem('userInfo')

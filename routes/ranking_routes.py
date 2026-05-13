@@ -1,3 +1,5 @@
+"""文件说明：排行榜接口模块：按热度、评分、收藏和浏览等维度返回榜单。"""
+
 """电影排行榜接口。"""
 
 from flask import Blueprint, jsonify, request
@@ -9,6 +11,7 @@ from db import get_db_connection
 ranking_bp = Blueprint("ranking", __name__)
 
 
+# 函数说明：处理「_safe_int」相关逻辑。
 def _safe_int(value, default):
     try:
         return int(value)
@@ -25,6 +28,7 @@ RANKING_ORDER = {
 
 
 @ranking_bp.route("/list", methods=["GET"])
+# 函数说明：获取「get_ranking_list」相关逻辑。
 def get_ranking_list():
     """返回前台排行榜电影列表。"""
     ranking_type = request.args.get("type", "hot").strip()

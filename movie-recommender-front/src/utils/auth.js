@@ -1,5 +1,8 @@
+// 文件说明：前端认证工具：负责读取并校验当前登录用户信息。
+
 import request from './request'
 
+// 函数说明：处理「loadUserInfo」相关逻辑。
 export const loadUserInfo = async () => {
   const localUser = localStorage.getItem('userInfo')
   if (localUser) {

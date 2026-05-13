@@ -1,3 +1,5 @@
+"""文件说明：管理后台接口模块：用于电影、用户、评论和观看来源维护。"""
+
 """管理员专用接口。"""
 
 from flask import Blueprint, jsonify, request
@@ -14,6 +16,7 @@ MANUAL_MOVIE_ID_START = 1000000000
 WATCH_SOURCE_TYPES = {"watch", "search", "homepage"}
 
 
+# 函数说明：处理「_generate_manual_movie_id」相关逻辑。
 def _generate_manual_movie_id(cursor):
     """为后台手动新增电影分配保留区间内的主键。"""
     cursor.execute(
@@ -30,6 +33,7 @@ def _generate_manual_movie_id(cursor):
     return MANUAL_MOVIE_ID_START
 
 
+# 函数说明：刷新「_refresh_recommender_message」相关逻辑。
 def _refresh_recommender_message(success_msg):
     """后台电影数据改动后统一返回推荐引擎同步结果。"""
     sync_ok = engine.refresh_all()
@@ -38,6 +42,7 @@ def _refresh_recommender_message(success_msg):
     return f"{success_msg}，但推荐引擎同步失败，请重启后端"
 
 
+# 函数说明：处理「_safe_int」相关逻辑。
 def _safe_int(value, default=0):
     try:
         return int(value)
@@ -45,6 +50,7 @@ def _safe_int(value, default=0):
         return default
 
 
+# 函数说明：规范化「_normalize_watch_source_payload」相关逻辑。
 def _normalize_watch_source_payload(data):
     source_type = (data.get("source_type") or "search").strip()
     if source_type not in WATCH_SOURCE_TYPES:
@@ -62,6 +68,7 @@ def _normalize_watch_source_payload(data):
     }
 
 
+# 函数说明：校验「_validate_watch_source_payload」相关逻辑。
 def _validate_watch_source_payload(payload):
     if not payload["movie_id"]:
         return "电影ID不能为空"
@@ -76,6 +83,7 @@ def _validate_watch_source_payload(payload):
 
 @admin_bp.route("/stats", methods=["GET"])
 @admin_required
+# 函数说明：获取「get_admin_stats」相关逻辑。
 def get_admin_stats():
     """返回后台仪表盘统计数据和热门电影排行。"""
     conn = get_db_connection()
@@ -138,6 +146,7 @@ def get_admin_stats():
 
 @admin_bp.route("/movies", methods=["GET"])
 @admin_required
+# 函数说明：处理「admin_get_movies」相关逻辑。
 def admin_get_movies():
     """返回管理员表格使用的分页电影数据。"""
     page = int(request.args.get("page", 1))
@@ -201,6 +210,7 @@ def admin_get_movies():
 
 @admin_bp.route("/movie/filter-options", methods=["GET"])
 @admin_required
+# 函数说明：处理「admin_get_movie_filter_options」相关逻辑。
 def admin_get_movie_filter_options():
     """返回电影管理页筛选项。"""
     conn = get_db_connection()
@@ -246,6 +256,7 @@ def admin_get_movie_filter_options():
 
 @admin_bp.route("/movie/add", methods=["POST"])
 @admin_required
+# 函数说明：处理「admin_add_movie」相关逻辑。
 def admin_add_movie():
     """在后台管理页面新增电影记录。"""
     data = request.get_json() or {}
@@ -293,6 +304,7 @@ def admin_add_movie():
 
 @admin_bp.route("/movie/update", methods=["POST"])
 @admin_required
+# 函数说明：处理「admin_update_movie」相关逻辑。
 def admin_update_movie():
     """在后台管理页面更新可编辑的电影字段。"""
     data = request.get_json() or {}
@@ -339,6 +351,7 @@ def admin_update_movie():
 
 @admin_bp.route("/movie/toggle-status", methods=["POST"])
 @admin_required
+# 函数说明：处理「admin_toggle_movie_status」相关逻辑。
 def admin_toggle_movie_status():
     """在后台管理页面切换电影上下架状态。"""
     data = request.get_json() or {}
@@ -364,6 +377,7 @@ def admin_toggle_movie_status():
 
 @admin_bp.route("/movie/<int:movie_id>/watch-sources", methods=["GET"])
 @admin_required
+# 函数说明：处理「admin_get_movie_watch_sources」相关逻辑。
 def admin_get_movie_watch_sources(movie_id):
     """返回后台维护使用的电影观看来源列表。"""
     conn = get_db_connection()
@@ -396,6 +410,7 @@ def admin_get_movie_watch_sources(movie_id):
 
 @admin_bp.route("/movie/watch-source", methods=["POST"])
 @admin_required
+# 函数说明：处理「admin_save_movie_watch_source」相关逻辑。
 def admin_save_movie_watch_source():
     """新增或更新电影观看来源。"""
     payload = _normalize_watch_source_payload(request.get_json() or {})
@@ -466,6 +481,7 @@ def admin_save_movie_watch_source():
 
 @admin_bp.route("/movie/watch-source/<int:source_id>", methods=["DELETE"])
 @admin_required
+# 函数说明：处理「admin_delete_movie_watch_source」相关逻辑。
 def admin_delete_movie_watch_source(source_id):
     """删除一条电影观看来源。"""
     conn = get_db_connection()
@@ -484,6 +500,7 @@ def admin_delete_movie_watch_source(source_id):
 
 @admin_bp.route("/users", methods=["GET"])
 @admin_required
+# 函数说明：处理「admin_get_users」相关逻辑。
 def admin_get_users():
     """返回管理员用户列表所需的分页用户数据。"""
     page = int(request.args.get("page", 1))
@@ -549,6 +566,7 @@ def admin_get_users():
 
 @admin_bp.route("/user/toggle-status", methods=["POST"])
 @admin_required
+# 函数说明：处理「admin_toggle_user_status」相关逻辑。
 def admin_toggle_user_status():
     """启用或禁用用户账号。"""
     data = request.get_json() or {}
@@ -578,6 +596,7 @@ def admin_toggle_user_status():
 
 @admin_bp.route("/comments", methods=["GET"])
 @admin_required
+# 函数说明：处理「admin_get_comments」相关逻辑。
 def admin_get_comments():
     """返回评论审核页面使用的分页评论数据。"""
     page = int(request.args.get("page", 1))
@@ -649,6 +668,7 @@ def admin_get_comments():
 
 @admin_bp.route("/comment/toggle-status", methods=["POST"])
 @admin_required
+# 函数说明：处理「admin_toggle_comment_status」相关逻辑。
 def admin_toggle_comment_status():
     """切换评论显示或隐藏状态。"""
     data = request.get_json() or {}
@@ -675,6 +695,7 @@ def admin_toggle_comment_status():
 
 @admin_bp.route("/comments/approve-pending", methods=["POST"])
 @admin_required
+# 函数说明：处理「admin_approve_pending_comments」相关逻辑。
 def admin_approve_pending_comments():
     """Approve all comments currently waiting for review."""
     conn = get_db_connection()
@@ -700,6 +721,7 @@ def admin_approve_pending_comments():
 
 @admin_bp.route("/comment/<int:comment_id>", methods=["DELETE"])
 @admin_required
+# 函数说明：处理「admin_delete_comment」相关逻辑。
 def admin_delete_comment(comment_id):
     """永久删除一条评论。"""
     conn = get_db_connection()

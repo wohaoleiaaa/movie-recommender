@@ -1,3 +1,4 @@
+﻿<!-- 文件说明：前端通用组件：HeroBanner 组件，用于复用界面结构或业务片段。 -->
 <template>
   <section class="hero-banner surface-panel">
     <div class="hero-copy">

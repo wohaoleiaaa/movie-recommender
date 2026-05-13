@@ -1,3 +1,4 @@
+<!-- 文件说明：前端页面组件：Home 页面，负责对应业务页面的展示与交互。 -->
 <template>
   <div class="home-page">
     <PageContainer>
@@ -346,6 +347,7 @@ const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
 }
 
+// 函数说明：处理「pickRandomBatch」相关逻辑。
 const pickRandomBatch = (source, size = HERO_BATCH_SIZE) => {
   if (!source.length) return []
 
@@ -358,6 +360,7 @@ const pickRandomBatch = (source, size = HERO_BATCH_SIZE) => {
   return selected
 }
 
+// 函数说明：处理「isSameBatch」相关逻辑。
 const isSameBatch = (nextBatch, prevBatch) => {
   if (!nextBatch.length || !prevBatch.length || nextBatch.length !== prevBatch.length) return false
   const nextIds = nextBatch.map(item => item.movie_id).sort((a, b) => a - b)
@@ -365,6 +368,7 @@ const isSameBatch = (nextBatch, prevBatch) => {
   return nextIds.every((id, index) => id === prevIds[index])
 }
 
+// 函数说明：处理「pickDifferentBatch」相关逻辑。
 const pickDifferentBatch = (source, size, prevBatch) => {
   if (!prevBatch.length) return pickRandomBatch(source, size)
 
@@ -377,10 +381,12 @@ const pickDifferentBatch = (source, size, prevBatch) => {
   return batch
 }
 
+// 函数说明：处理「refreshHeroBatch」相关逻辑。
 const refreshHeroBatch = () => {
   heroBatchMovies.value = pickRandomBatch(heroBatchSource.value)
 }
 
+// 函数说明：处理「refreshContentBatch」相关逻辑。
 const refreshContentBatch = () => {
   const source = currentContentSource.value
   contentShowFull.value = false
@@ -397,6 +403,7 @@ const refreshContentBatch = () => {
   contentBatchMovies.value = pickDifferentBatch(source, CONTENT_BATCH_SIZE, contentBatchMovies.value)
 }
 
+// 函数说明：处理「handleContentRefresh」相关逻辑。
 const handleContentRefresh = async () => {
   if (activeContentTab.value === 'hot' && hotMovies.value.length <= CONTENT_BATCH_SIZE) {
     await getHotMovies()
@@ -413,10 +420,12 @@ const handleContentRefresh = async () => {
   refreshContentBatch()
 }
 
+// 函数说明：处理「handleContentDetail」相关逻辑。
 const handleContentDetail = () => {
   router.push('/recommend')
 }
 
+// 函数说明：处理「getHotMovies」相关逻辑。
 const getHotMovies = async () => {
   const res = await request.get('/recommend/hot', {
     params: { top_n: HOT_POOL_SIZE }
@@ -426,6 +435,7 @@ const getHotMovies = async () => {
   }
 }
 
+// 函数说明：处理「getNewMovies」相关逻辑。
 const getNewMovies = async () => {
   const currentYear = new Date().getFullYear()
   const res = await request.get('/movie/list', {
@@ -442,6 +452,7 @@ const getNewMovies = async () => {
   }
 }
 
+// 函数说明：处理「getRandomMovies」相关逻辑。
 const getRandomMovies = async () => {
   const res = await request.get('/movie/list', {
     params: { page: 1, page_size: RANDOM_POOL_SIZE, sort: 'random' }
@@ -451,6 +462,7 @@ const getRandomMovies = async () => {
   }
 }
 
+// 函数说明：处理「getRecommendPreview」相关逻辑。
 const getRecommendPreview = async () => {
   try {
     const res = await request.get('/recommend/hybrid', {
@@ -464,6 +476,7 @@ const getRecommendPreview = async () => {
   }
 }
 
+// 函数说明：处理「getStats」相关逻辑。
 const getStats = async () => {
   try {
     const res = await request.get('/user/stats')
@@ -475,6 +488,7 @@ const getStats = async () => {
   }
 }
 
+// 函数说明：处理「getGenreOptions」相关逻辑。
 const getGenreOptions = async () => {
   try {
     const res = await request.get('/movie/genres')
@@ -486,6 +500,7 @@ const getGenreOptions = async () => {
   }
 }
 
+// 函数说明：处理「loadPreferenceState」相关逻辑。
 const loadPreferenceState = async () => {
   try {
     const preference = await getUserPreference()
@@ -498,6 +513,7 @@ const loadPreferenceState = async () => {
   }
 }
 
+// 函数说明：处理「refreshPreviewAfterPreferenceSaved」相关逻辑。
 const refreshPreviewAfterPreferenceSaved = async () => {
   await getRecommendPreview()
   refreshHeroBatch()
@@ -506,6 +522,7 @@ const refreshPreviewAfterPreferenceSaved = async () => {
   }
 }
 
+// 函数说明：处理「persistPreference」相关逻辑。
 const persistPreference = async (payload, successMessage) => {
   preferenceSubmitting.value = true
   try {
@@ -522,6 +539,7 @@ const persistPreference = async (payload, successMessage) => {
   }
 }
 
+// 函数说明：处理「handleSaveOnboarding」相关逻辑。
 const handleSaveOnboarding = async () => {
   await persistPreference(
     {
@@ -532,6 +550,7 @@ const handleSaveOnboarding = async () => {
   )
 }
 
+// 函数说明：处理「handleSkipOnboarding」相关逻辑。
 const handleSkipOnboarding = async () => {
   await persistPreference(
     {
@@ -542,6 +561,7 @@ const handleSkipOnboarding = async () => {
   )
 }
 
+// 函数说明：处理「searchMovies」相关逻辑。
 const searchMovies = async (page = 1) => {
   if (!searchKeyword.value.trim()) {
     ElMessage.warning('请输入搜索关键词')
@@ -581,6 +601,7 @@ const searchMovies = async (page = 1) => {
   }
 }
 
+// 函数说明：处理「handleSearchButtonClick」相关逻辑。
 const handleSearchButtonClick = () => {
   searchMovies(1)
 }
@@ -590,6 +611,7 @@ const handleSearchPageChange = page => {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+// 函数说明：处理「handleClearSearch」相关逻辑。
 const handleClearSearch = () => {
   searchKeyword.value = ''
   searchResults.value = []
@@ -598,6 +620,7 @@ const handleClearSearch = () => {
   searchHasSearched.value = false
 }
 
+// 函数说明：处理「handleLogout」相关逻辑。
 const handleLogout = () => {
   request.post('/user/logout').finally(() => {
     localStorage.removeItem('userInfo')

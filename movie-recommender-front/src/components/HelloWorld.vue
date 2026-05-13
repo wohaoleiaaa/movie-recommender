@@ -1,3 +1,4 @@
+﻿<!-- 文件说明：前端通用组件：HelloWorld 组件，用于复用界面结构或业务片段。 -->
 <template>
   <div class="hello">
     <h1>{{ msg }}</h1>

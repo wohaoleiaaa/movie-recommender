@@ -1,3 +1,4 @@
+﻿<!-- 文件说明：前端根组件：承载全局布局与路由出口。 -->
 <template>
   <div class="app-shell">
     <div class="app-shell__glow app-shell__glow--left"></div>

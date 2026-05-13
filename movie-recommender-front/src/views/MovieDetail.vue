@@ -1,3 +1,4 @@
+<!-- 文件说明：前端页面组件：MovieDetail 页面，负责对应业务页面的展示与交互。 -->
 <template>
   <div class="movie-detail-page">
     <PageContainer>
@@ -326,6 +327,7 @@ const watchSourcesSubtitle = computed(() => {
   return '暂无可用观看入口'
 })
 
+// 函数说明：处理「goBack」相关逻辑。
 const goBack = () => {
   if (window.history.length > 1) {
     router.back()
@@ -334,6 +336,7 @@ const goBack = () => {
   router.push('/home')
 }
 
+// 函数说明：处理「handleLogout」相关逻辑。
 const handleLogout = () => {
   request.post('/user/logout').finally(() => {
     localStorage.removeItem('userInfo')
@@ -356,6 +359,7 @@ const formatActors = actors => {
   return actors.split('|').join(' · ')
 }
 
+// 函数说明：处理「getMovieDetail」相关逻辑。
 const getMovieDetail = async () => {
   const movieId = route.params.id
   if (!movieId) return
@@ -377,6 +381,7 @@ const getMovieDetail = async () => {
   }
 }
 
+// 函数说明：处理「getSimilarMovies」相关逻辑。
 const getSimilarMovies = async () => {
   const movieId = route.params.id
   if (!movieId) return
@@ -391,6 +396,7 @@ const getSimilarMovies = async () => {
   }
 }
 
+// 函数说明：处理「getComments」相关逻辑。
 const getComments = async (page = commentPage.value) => {
   const movieId = route.params.id
   if (!movieId) return
@@ -409,6 +415,7 @@ const getComments = async (page = commentPage.value) => {
   }
 }
 
+// 函数说明：处理「getExternalReviews」相关逻辑。
 const getExternalReviews = async (page = externalReviewPage.value) => {
   const movieId = route.params.id
   if (!movieId) return
@@ -441,6 +448,7 @@ const getExternalReviews = async (page = externalReviewPage.value) => {
   }
 }
 
+// 函数说明：处理「getWatchSources」相关逻辑。
 const getWatchSources = async () => {
   const movieId = route.params.id
   if (!movieId) return
@@ -481,6 +489,7 @@ const openExternal = url => {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+// 函数说明：处理「toggleFavorite」相关逻辑。
 const toggleFavorite = async () => {
   try {
     const res = await request.post('/interact/favorite/toggle', { movie_id: movie.value.movie_id })
@@ -498,11 +507,13 @@ const toggleFavorite = async () => {
   }
 }
 
+// 函数说明：处理「showRatingDialog」相关逻辑。
 const showRatingDialog = () => {
   userRating.value = movie.value.user_rating || 0
   ratingDialogVisible.value = true
 }
 
+// 函数说明：处理「submitRating」相关逻辑。
 const submitRating = async () => {
   if (userRating.value <= 0) {
     ElMessage.warning('请选择评分')
@@ -528,6 +539,7 @@ const submitRating = async () => {
   }
 }
 
+// 函数说明：处理「submitComment」相关逻辑。
 const submitComment = async () => {
   if (!commentContent.value.trim()) {
     ElMessage.warning('请输入评论内容')

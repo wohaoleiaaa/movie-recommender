@@ -1,3 +1,4 @@
+<!-- 文件说明：前端页面组件：Login 页面，负责对应业务页面的展示与交互。 -->
 <template>
   <main class="login-page">
     <section class="brand-panel" aria-label="电影推荐">
@@ -93,11 +94,13 @@ const loginRules = reactive({
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 })
 
+// 函数说明：处理「validateForm」相关逻辑。
 const validateForm = async () => {
   if (!loginFormRef.value) return false
   return loginFormRef.value.validate().catch(() => false)
 }
 
+// 函数说明：处理「handleLogin」相关逻辑。
 const handleLogin = async () => {
   if (loginLoading.value || registerLoading.value) return
 
@@ -126,6 +129,7 @@ const handleLogin = async () => {
   }
 }
 
+// 函数说明：处理「handleRegister」相关逻辑。
 const handleRegister = async () => {
   if (loginLoading.value || registerLoading.value) return
 

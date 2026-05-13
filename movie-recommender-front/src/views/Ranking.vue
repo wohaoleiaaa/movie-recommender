@@ -1,3 +1,4 @@
+<!-- 文件说明：前端页面组件：Ranking 页面，负责对应业务页面的展示与交互。 -->
 <template>
   <div class="ranking-page">
     <PageContainer>
@@ -233,6 +234,7 @@ const listSubtitle = computed(() => {
   return `${genreText} · 共 ${movieTotal.value} 部电影`
 })
 
+// 函数说明：处理「buildParams」相关逻辑。
 const buildParams = () => {
   const params = {
     type: activeType.value,
@@ -243,6 +245,7 @@ const buildParams = () => {
   return params
 }
 
+// 函数说明：处理「getGenres」相关逻辑。
 const getGenres = async () => {
   try {
     const res = await request.get('/movie/genres')
@@ -254,6 +257,7 @@ const getGenres = async () => {
   }
 }
 
+// 函数说明：处理「getRanking」相关逻辑。
 const getRanking = async (targetPage = page.value) => {
   page.value = targetPage
   loading.value = true
@@ -336,6 +340,7 @@ const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
 }
 
+// 函数说明：处理「handleLogout」相关逻辑。
 const handleLogout = () => {
   request.post('/user/logout').finally(() => {
     localStorage.removeItem('userInfo')

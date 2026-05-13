@@ -1,3 +1,4 @@
+<!-- 文件说明：前端页面组件：AllMovies 页面，负责对应业务页面的展示与交互。 -->
 <template>
   <div class="all-movies-page">
     <PageContainer>
@@ -309,6 +310,7 @@ const showSuggestionPanel = computed(() => {
   )
 })
 
+// 函数说明：处理「readRecentSearches」相关逻辑。
 const readRecentSearches = () => {
   try {
     const saved = JSON.parse(localStorage.getItem(RECENT_SEARCH_KEY) || '[]')
@@ -331,10 +333,12 @@ const rememberSearch = term => {
   saveRecentSearches(updated)
 }
 
+// 函数说明：处理「clearRecentSearches」相关逻辑。
 const clearRecentSearches = () => {
   saveRecentSearches([])
 }
 
+// 函数说明：处理「buildParams」相关逻辑。
 const buildParams = () => {
   const params = {
     page: page.value,
@@ -352,6 +356,7 @@ const buildParams = () => {
   return params
 }
 
+// 函数说明：处理「getGenres」相关逻辑。
 const getGenres = async () => {
   try {
     const res = await request.get('/movie/genres')
@@ -363,6 +368,7 @@ const getGenres = async () => {
   }
 }
 
+// 函数说明：处理「getMovies」相关逻辑。
 const getMovies = async (targetPage = page.value) => {
   page.value = targetPage
   loading.value = true
@@ -435,6 +441,7 @@ const handleKeywordInput = value => {
   }, 250)
 }
 
+// 函数说明：处理「handleSearchFocus」相关逻辑。
 const handleSearchFocus = () => {
   suggestionPanelVisible.value = true
   const nextKeyword = keywordInput.value.trim()
@@ -443,12 +450,14 @@ const handleSearchFocus = () => {
   }
 }
 
+// 函数说明：处理「handleSearchBlur」相关逻辑。
 const handleSearchBlur = () => {
   window.setTimeout(() => {
     suggestionPanelVisible.value = false
   }, 120)
 }
 
+// 函数说明：处理「handleSearch」相关逻辑。
 const handleSearch = () => {
   keyword.value = keywordInput.value.trim()
   rememberSearch(keyword.value)
@@ -457,6 +466,7 @@ const handleSearch = () => {
   getMovies(1)
 }
 
+// 函数说明：处理「handleSearchClear」相关逻辑。
 const handleSearchClear = () => {
   keywordInput.value = ''
   keyword.value = ''
@@ -481,6 +491,7 @@ const selectMovieSuggestion = movie => {
   router.push(`/movie/${movie.movie_id}`)
 }
 
+// 函数说明：处理「validateFilters」相关逻辑。
 const validateFilters = () => {
   if (yearMin.value && yearMax.value && yearMin.value > yearMax.value) {
     ElMessage.warning('最小年份不能大于最大年份')
@@ -493,6 +504,7 @@ const validateFilters = () => {
   return true
 }
 
+// 函数说明：处理「applyFilters」相关逻辑。
 const applyFilters = () => {
   if (!validateFilters()) return
   keyword.value = keywordInput.value.trim()
@@ -502,6 +514,7 @@ const applyFilters = () => {
   getMovies(1)
 }
 
+// 函数说明：处理「resetFilters」相关逻辑。
 const resetFilters = () => {
   keywordInput.value = ''
   keyword.value = ''
@@ -553,6 +566,7 @@ const goToMovie = movieId => {
   router.push(`/movie/${movieId}`)
 }
 
+// 函数说明：处理「handleLogout」相关逻辑。
 const handleLogout = () => {
   request.post('/user/logout').finally(() => {
     localStorage.removeItem('userInfo')
