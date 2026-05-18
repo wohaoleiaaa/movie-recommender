@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:www.baidu.com)",
+      "Bash(git -C e:/study/movie_recommender diff --stat HEAD)",
+      "Bash(ln -h)",
+      "Bash(npm --version)"
+    ]
+  }
+}

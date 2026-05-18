@@ -14,17 +14,17 @@ DROP TABLE IF EXISTS movie_watch_source;
 DROP TABLE IF EXISTS user_preference;
 DROP TABLE IF EXISTS user;
 CREATE TABLE user (
-    user_id INT PRIMARY KEY AUTO_INCREMENT COMMENT '用户ID',
-    username VARCHAR(50) UNIQUE NOT NULL COMMENT '用户名',
-    password VARCHAR(255) NOT NULL COMMENT '密码',
-    nickname VARCHAR(50) DEFAULT '新用户' COMMENT '昵称',
-    email VARCHAR(100) DEFAULT NULL COMMENT '邮箱',
-    avatar VARCHAR(500) DEFAULT NULL COMMENT '头像URL',
-    gender TINYINT DEFAULT 0 COMMENT '性别：0未知 1男 2女',
-    role TINYINT DEFAULT 0 COMMENT '角色：0普通用户 1管理员',
-    status TINYINT DEFAULT 1 COMMENT '状态：0禁用 1正常',
-    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+    user_id     INT PRIMARY KEY     AUTO_INCREMENT          COMMENT '用户ID',
+    username    VARCHAR(50)         UNIQUE  NOT NULL        COMMENT '用户名',
+    password    VARCHAR(255)        NOT NULL                COMMENT '密码',
+    nickname    VARCHAR(50)         DEFAULT '新用户'        COMMENT '昵称',
+    email       VARCHAR(100)        DEFAULT NULL            COMMENT '邮箱',
+    avatar      VARCHAR(500)        DEFAULT NULL            COMMENT '头像URL',
+    gender      TINYINT             DEFAULT 0               COMMENT '性别：0未知 1男 2女',
+    role        TINYINT             DEFAULT 0               COMMENT '角色：0普通用户 1管理员',
+    status      TINYINT             DEFAULT 1               COMMENT '状态：0禁用 1正常',
+    create_time DATETIME DEFAULT    CURRENT_TIMESTAMP       COMMENT '创建时间',
+    update_time DATETIME DEFAULT    CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户表';
 
 -- =============================================

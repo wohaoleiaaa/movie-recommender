@@ -18,7 +18,9 @@
             :tags="profileTags"
             @edit="showEditDialog"
           />
-          <el-button class="profile-quick-link" plain @click="router.push('/recommend')">去推荐页</el-button>
+          <div class="profile-sidebar-actions">
+            <el-button class="profile-quick-link" plain @click="showPasswordDialog">修改密码</el-button>
+          </div>
         </aside>
 
         <main class="profile-main">
@@ -173,12 +175,48 @@
           <el-input v-model="editForm.nickname" placeholder="请输入新的昵称" />
         </el-form-item>
         <el-form-item label="邮箱">
-          <el-input :model-value="userInfo.email || '未设置'" disabled />
+          <el-input v-model="editForm.email" placeholder="请输入邮箱（可选）" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="editDialogVisible = false">取消</el-button>
         <el-button type="primary" @click="submitEdit">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="passwordDialogVisible" title="修改密码" width="460px">
+      <el-form :model="passwordForm" label-width="96px">
+        <el-form-item label="当前密码">
+          <el-input
+            v-model="passwordForm.old_password"
+            type="password"
+            show-password
+            placeholder="请输入当前密码"
+            autocomplete="current-password"
+          />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input
+            v-model="passwordForm.new_password"
+            type="password"
+            show-password
+            placeholder="至少 6 位"
+            autocomplete="new-password"
+          />
+        </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input
+            v-model="passwordForm.confirm_password"
+            type="password"
+            show-password
+            placeholder="请再次输入新密码"
+            autocomplete="new-password"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="passwordDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="passwordSubmitting" @click="submitPasswordChange">保存密码</el-button>
       </template>
     </el-dialog>
   </div>
@@ -226,9 +264,19 @@ const genreOptions = ref([])
 const preferenceForm = ref({ ...DEFAULT_PREFERENCE })
 const preferenceSaving = ref(false)
 const editDialogVisible = ref(false)
+const passwordDialogVisible = ref(false)
+const passwordSubmitting = ref(false)
 const editForm = ref({
-  nickname: ''
+  nickname: '',
+  email: ''
 })
+const passwordForm = ref({
+  old_password: '',
+  new_password: '',
+  confirm_password: ''
+})
+const MIN_PASSWORD_LENGTH = 6
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const allGenreItems = computed(() => {
   const weighted = []
@@ -398,28 +446,99 @@ const savePreferenceSettings = async () => {
 // 函数说明：处理「showEditDialog」相关逻辑。
 const showEditDialog = () => {
   editForm.value.nickname = userInfo.value.nickname || ''
+  editForm.value.email = userInfo.value.email || ''
   editDialogVisible.value = true
+}
+
+const resetPasswordForm = () => {
+  passwordForm.value.old_password = ''
+  passwordForm.value.new_password = ''
+  passwordForm.value.confirm_password = ''
+}
+
+const showPasswordDialog = () => {
+  resetPasswordForm()
+  passwordDialogVisible.value = true
 }
 
 // 函数说明：处理「submitEdit」相关逻辑。
 const submitEdit = async () => {
+  const nickname = (editForm.value.nickname || '').trim()
+  const email = (editForm.value.email || '').trim()
+  if (!nickname) {
+    ElMessage.error('昵称不能为空')
+    return
+  }
+  if (email && !EMAIL_PATTERN.test(email)) {
+    ElMessage.error('邮箱格式不正确')
+    return
+  }
+
   try {
     const res = await request.post('/user/update-nickname', {
-      nickname: editForm.value.nickname
+      nickname,
+      email: email || null
     })
 
     if (res.code === 200) {
-      const updatedUser = { ...userInfo.value, nickname: editForm.value.nickname }
+      const updatedUser = {
+        ...userInfo.value,
+        nickname: res.data?.nickname ?? nickname,
+        email: res.data?.email ?? (email || null)
+      }
       localStorage.setItem('userInfo', JSON.stringify(updatedUser))
       userInfo.value = updatedUser
       editDialogVisible.value = false
-      ElMessage.success('昵称更新成功')
+      ElMessage.success('资料更新成功')
     } else {
       ElMessage.error(res.msg || '更新失败')
     }
   } catch (error) {
     console.error('更新昵称失败', error)
     ElMessage.error('更新失败')
+  }
+}
+
+const submitPasswordChange = async () => {
+  const oldPassword = passwordForm.value.old_password
+  const newPassword = passwordForm.value.new_password
+  const confirmPassword = passwordForm.value.confirm_password
+
+  if (!oldPassword || !newPassword || !confirmPassword) {
+    ElMessage.error('请完整填写密码信息')
+    return
+  }
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    ElMessage.error(`新密码长度至少 ${MIN_PASSWORD_LENGTH} 位`)
+    return
+  }
+  if (newPassword === oldPassword) {
+    ElMessage.error('新密码不能和旧密码相同')
+    return
+  }
+  if (newPassword !== confirmPassword) {
+    ElMessage.error('两次输入的新密码不一致')
+    return
+  }
+
+  passwordSubmitting.value = true
+  try {
+    const res = await request.post('/user/change-password', {
+      old_password: oldPassword,
+      new_password: newPassword
+    })
+    if (res.code === 200) {
+      ElMessage.success(res.msg || '密码修改成功')
+      passwordDialogVisible.value = false
+      resetPasswordForm()
+    } else {
+      ElMessage.error(res.msg || '密码修改失败')
+    }
+  } catch (error) {
+    console.error('修改密码失败', error)
+    ElMessage.error(error?.response?.data?.msg || '修改密码失败')
+  } finally {
+    passwordSubmitting.value = false
   }
 }
 
@@ -504,6 +623,11 @@ onMounted(async () => {
   display: grid;
   gap: 14px;
   align-content: start;
+}
+
+.profile-sidebar-actions {
+  display: grid;
+  gap: 10px;
 }
 
 .profile-quick-link {

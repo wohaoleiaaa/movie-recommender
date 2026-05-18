@@ -17,7 +17,6 @@ recommend_bp = Blueprint("recommend", __name__)
 
 # 函数说明：查询「_fetch_movies_in_order」相关逻辑。
 def _fetch_movies_in_order(movie_ids, extra_fields=None):
-    """Return active movie details in the same order as movie_ids."""
     if not movie_ids:
         return []
 

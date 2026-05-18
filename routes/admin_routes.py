@@ -697,7 +697,7 @@ def admin_toggle_comment_status():
 @admin_required
 # 函数说明：处理「admin_approve_pending_comments」相关逻辑。
 def admin_approve_pending_comments():
-    """Approve all comments currently waiting for review."""
+    """一键过审评论"""
     conn = get_db_connection()
     cursor = conn.cursor()
     try:

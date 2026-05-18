@@ -11,13 +11,21 @@ from db import get_db_connection
 from recommenders import engine
 from utils.auth import admin_required, get_current_user
 
-
+# 创建蓝图
+# routes/__init__.py 给它加了 /api/movie 前缀，
+# 所以本文件所有路由都在 /api/movie/* 下
 movie_bp = Blueprint("movie", __name__)
+# TMDB 的 API 根地址
 TMDB_API_BASE = "https://api.themoviedb.org/3"
+# 超时时间
 TMDB_TIMEOUT = 10
+# TMDB 的影评接口固定每页 20 条
 TMDB_REVIEW_PAGE_SIZE = 20
+# TMDB 图片的基础 URL
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w185"
+# 语言优先级：先中文后英文
 TMDB_LANGUAGE_PRIORITY = ("zh-CN", "en-US", "")
+# 地区优先级
 TMDB_REGION_PRIORITY = ("CN", "US", "GB", "AU", "CA")
 TMDB_REGION_LABELS = {
     "CN": "中国区",
@@ -26,10 +34,12 @@ TMDB_REGION_LABELS = {
     "AU": "澳大利亚区",
     "CA": "加拿大区",
 }
+# 播放平台类型优先级
 TMDB_PROVIDER_TYPE_PRIORITY = ("flatrate", "rent", "buy")
 
 
-# 函数说明：处理「_safe_int」相关逻辑。
+# int() 转 "1" 没问题。但转 ""、None、"abc" 会直接抛异常崩溃。
+# 这个函数转成功就返回整数，转失败就返回默认值，不崩溃。
 def _safe_int(value, default):
     try:
         return int(value)
@@ -37,7 +47,7 @@ def _safe_int(value, default):
         return default
 
 
-# 函数说明：处理「_safe_float」相关逻辑。
+# 转成小数
 def _safe_float(value, default):
     try:
         return float(value)
@@ -45,31 +55,40 @@ def _safe_float(value, default):
         return default
 
 
-# 函数说明：查询「_fetch_tmdb_json」相关逻辑。
+# 封装了所有调 TMDB API 的公共逻辑
+# params 传的是一个字典，
+# 最常见的就是 {"language": "zh-CN"} 返回该语言的数据
+# 作用：发一次 HTTP 请求到 TMDB 服务器，拿回 JSON 数据
 def _fetch_tmdb_json(path, params=None):
+    # 拼 API Key
     query = {"api_key": TMDB_API_KEY}
+    # 合并额外参数，过滤空值，拼成新字典{"api_key": "xxx", "language": "zh-CN"}
     if params:
         query.update({key: value for key, value in params.items() if value not in (None, "")})
 
     response = requests.get(
-        f"{TMDB_API_BASE}{path}",
-        params=query,
-        timeout=TMDB_TIMEOUT,
+        f"{TMDB_API_BASE}{path}", # 拼完整 URL
+        params=query, # URL 参数
+        timeout=TMDB_TIMEOUT, # 10 秒超时
     )
+    # HTTP 状态码不是 2xx（比如 401 密钥无效、404 电影不存在、500 服务器错误）
+    # → 直接抛异常，调用方 except 能捕获。
     response.raise_for_status()
     return response.json()
 
 
-# 函数说明：查询「_fetch_tmdb_detail_candidates」相关逻辑。
+# 用多种语言调 TMDB 电影详情接口，返回一个候选列表。
+# 中文数据可能不全（比如没有 homepage 官网链接），英文作为备选。
 def _fetch_tmdb_detail_candidates(movie_id):
     candidates = []
-    for language in TMDB_LANGUAGE_PRIORITY:
+    for language in TMDB_LANGUAGE_PRIORITY: # 电影优先级
         params = {"language": language} if language else None
         candidates.append((language or "default", _fetch_tmdb_json(f"/movie/{movie_id}", params)))
     return candidates
 
 
-# 函数说明：处理「_choose_tmdb_detail」相关逻辑。
+# 从上一轮拿到的三份候选里，选最好的一个。
+# 优先级：有官网的 > 有标题或简介的 > 第一个（强制兜底）
 def _choose_tmdb_detail(candidates):
     for language, data in candidates:
         if (data.get("homepage") or "").strip():
@@ -82,8 +101,9 @@ def _choose_tmdb_detail(candidates):
     return candidates[0] if candidates else ("zh-CN", {})
 
 
-# 函数说明：处理「_video_url」相关逻辑。
+# 把 TMDB 返回的预告片信息拼成可点击的观看链接。
 def _video_url(site, key):
+    # 防脏数据
     site_name = (site or "").lower()
     if not key:
         return ""
@@ -93,8 +113,9 @@ def _video_url(site, key):
         return f"https://vimeo.com/{key}"
     return ""
 
-
-# 函数说明：查询「_fetch_tmdb_videos_with_fallback」相关逻辑。
+# _fetch_tmdb_detail_candidates：先拿全部三份，再选（全量采集再筛选）
+# _fetch_tmdb_videos_with_fallback：边拿边选，找到好的就停（提前退出）
+# 用多语言调 TMDB 获取预告片列表，找到一个好的就立即返回，中文找不到好的就降级到英文。
 def _fetch_tmdb_videos_with_fallback(movie_id):
     fallback = ("zh-CN", [])
     for language in TMDB_LANGUAGE_PRIORITY:
@@ -103,23 +124,25 @@ def _fetch_tmdb_videos_with_fallback(movie_id):
         results = data.get("results") or []
         if language == "zh-CN":
             fallback = ("zh-CN", results)
-        trailer = _pick_tmdb_trailer(results)
+        trailer = _pick_tmdb_trailer(results) # 从这个列表里挑最好的预告片
         if trailer:
             return language or "default", trailer
 
     return fallback[0], _pick_tmdb_trailer(fallback[1])
 
 
-# 函数说明：处理「_pick_tmdb_trailer」相关逻辑。
+# 从一堆视频里挑最好的那一个预告片。
+# 好坏的判断标准：官方 YouTube 预告片 > 普通 YouTube 预告片 > 其他平台预告片 > 随便一个视频
 def _pick_tmdb_trailer(videos):
+    # 没有视频 → 直接放弃
     if not videos:
         return None
 
-    # 函数说明：判断「is_youtube」相关逻辑。
+    # 来自youtobe
     def is_youtube(item):
         return (item.get("site") or "").lower() == "youtube"
 
-    # 函数说明：判断「is_trailer」相关逻辑。
+    # 只要是预告片都行
     def is_trailer(item):
         return (item.get("type") or "").lower() == "trailer"
 
@@ -130,7 +153,7 @@ def _pick_tmdb_trailer(videos):
         [item for item in videos if is_youtube(item)],
         videos,
     ]
-
+    # 从高到低取第一个
     for group in ordered_groups:
         if group:
             item = group[0]
@@ -148,7 +171,7 @@ def _pick_tmdb_trailer(videos):
     return None
 
 
-# 函数说明：规范化「_normalize_provider」相关逻辑。
+# TMDB 返回的播放平台数据字段很多，这个函数只挑前端需要的，并且把 logo 的相对路径拼成完整 URL。
 def _normalize_provider(provider, provider_type):
     logo_path = provider.get("logo_path") or ""
     return {
@@ -160,11 +183,12 @@ def _normalize_provider(provider, provider_type):
     }
 
 
-# 函数说明：处理「_providers_from_region」相关逻辑。
+# TMDB 的一个地区返回的播放平台是按类型分组的（订阅、租赁、购买），同一个平台可能同时出现在多个类型里。
+# 这个函数把它们合并成一份去重的列表。
 def _providers_from_region(region_data):
-    providers = []
-    seen = set()
-    for provider_type in TMDB_PROVIDER_TYPE_PRIORITY:
+    providers = [] # 存最终结果
+    seen = set() # 记录"已经见过的 provider_id"
+    for provider_type in TMDB_PROVIDER_TYPE_PRIORITY: # 播放优先级
         for provider in region_data.get(provider_type) or []:
             provider_id = provider.get("provider_id")
             if provider_id in seen:
@@ -174,7 +198,7 @@ def _providers_from_region(region_data):
     return providers
 
 
-# 函数说明：处理「_choose_watch_region」相关逻辑。
+# TMDB 返回全球多个国家的播放平台数据，按地区代码分组
 def _choose_watch_region(provider_results):
     if not provider_results:
         return "", "", [], ""
@@ -198,17 +222,22 @@ def _choose_watch_region(provider_results):
     return "", "", [], ""
 
 
-# 函数说明：规范化「_normalize_tmdb_review」相关逻辑。
+# TMDB 返回的每条影评字段又多又杂，这个函数挑出前端需要的字段，并把时间格式洗干净
 def _normalize_tmdb_review(item):
+    # 作者信息
     author_details = item.get("author_details") or {}
+    # 内容
     raw_content = item.get("content") or ""
     content = raw_content.strip()
     if not content:
         return None
-
+    # 作者名
     author = item.get("author") or author_details.get("username") or "TMDB用户"
+    # 评分
     rating = author_details.get("rating")
+    # 语言代码
     iso_lang = item.get("iso_639_1") or ""
+    # 时间格式转换
     created_at = item.get("created_at") or item.get("updated_at") or ""
     publish_time = ""
     if created_at:
@@ -226,8 +255,9 @@ def _normalize_tmdb_review(item):
     }
 
 
-# 函数说明：查询「_fetch_tmdb_reviews」相关逻辑。
+# 拼接请求url
 def _fetch_tmdb_reviews(movie_id, language, page):
+    #拼接
     params = {
         "api_key": TMDB_API_KEY,
         "page": page,
@@ -236,7 +266,7 @@ def _fetch_tmdb_reviews(movie_id, language, page):
         params["language"] = language
 
     response = requests.get(
-        f"{TMDB_API_BASE}/movie/{movie_id}/reviews",
+        f"{TMDB_API_BASE}/movie/{movie_id}/reviews", # 实际完整请求
         params=params,
         timeout=TMDB_TIMEOUT,
     )
@@ -244,41 +274,49 @@ def _fetch_tmdb_reviews(movie_id, language, page):
     return response.json()
 
 
-# 函数说明：查询「_fetch_tmdb_reviews_local_page」相关逻辑。
+# 把前端的请求评论翻译成请求 TMDB 评论，再从 TMDB 返回的评论数据里切出前端要的那几片
+#                                  （电影id，  语言，   前端要第几页， 前端每页多少条）
 def _fetch_tmdb_reviews_local_page(movie_id, language, local_page, local_page_size):
-    """Map frontend local pagination to TMDB fixed page size (20)."""
+    # 计算前端要从第几条开始
     start_index = (local_page - 1) * local_page_size
+    # 计算 TMDB 对应第几页，因为 TMDB 每页 20 条，所以前端前 4 页都在 TMDB 第 1 页里
     current_tmdb_page = start_index // TMDB_REVIEW_PAGE_SIZE + 1
+    # 计算从 TMDB 这一页的第几条开始取
     offset = start_index % TMDB_REVIEW_PAGE_SIZE
 
-    collected = []
-    total_results = 0
-    total_pages = 0
+    collected = [] # 一个空列表，准备装影评
+    total_results = 0 # 还不知道总共有多少条
+    total_pages = 0 # 不知道总共有多少页
 
+    # 现在影评还不够前端要的条数，继续去 TMDB 拿
     while len(collected) < local_page_size:
+        # 拿一页 TMDB 的评论
         tmdb_data = _fetch_tmdb_reviews(movie_id=movie_id, language=language, page=current_tmdb_page)
+        # 记下总数
         if not total_results:
             total_results = _safe_int(tmdb_data.get("total_results"), 0)
+        # 记下总页数
         if not total_pages:
             total_pages = _safe_int(tmdb_data.get("total_pages"), 0)
-
+        # 拿到这一页的影评列表
         current_items = tmdb_data.get("results") or []
+        # 跳过前 offset 条
         if offset:
             current_items = current_items[offset:]
             offset = 0
 
         if not current_items:
             break
-
+        # 还差几条
         remain = local_page_size - len(collected)
         collected.extend(current_items[:remain])
-
+        # 够了退出
         if len(collected) >= local_page_size:
             break
 
         if total_pages and current_tmdb_page >= total_pages:
             break
-
+        # 不够下一页
         current_tmdb_page += 1
 
     return {
@@ -288,9 +326,9 @@ def _fetch_tmdb_reviews_local_page(movie_id, language, local_page, local_page_si
 
 # 看电影列表、搜索筛选、看详情、看排行榜
 @movie_bp.route("/list", methods=["GET"])
-# 函数说明：获取「get_movie_list」相关逻辑。
+
 def get_movie_list():
-    """返回支持分页、搜索和类型筛选的电影列表。"""
+    # 读前端参数 args是Flask 的 request 对象身上的一个属性，专门用来取 URL 问号后面的参数
     page = int(request.args.get("page", 1))
     page_size = int(request.args.get("page_size", 20))
     keyword = request.args.get("keyword", "").strip()
@@ -305,27 +343,33 @@ def get_movie_list():
     conn = get_db_connection()
     cursor = conn.cursor(pymysql.cursors.DictCursor)
     try:
-        where_clauses = ["status = 1"]
-        params = []
-        order_params = []
+        where_clauses = ["status = 1"] # WHERE 条件片段列表（上架电影），下架的电影（status=0）
+        params = [] # 给 %s 占位符填的值
+        order_params = [] # 给 ORDER BY 里 %s 填的值（仅关键词搜索时用）
 
         if keyword:
-            keyword_like = f"%{keyword}%"
+            keyword_like = f"%{keyword}%" # 拼出 LIKE 的通配符
             search_fields = ["title", "genres", "director", "actors", "description"]
-            where_clauses.append(
+            where_clauses.append( # 拼出 OR 条件，加进 where_clauses 列表
                 "(" + " OR ".join([f"{field} LIKE %s" for field in search_fields]) + ")"
             )
+            # 把关键词拼在%s，因为search_fields有五个，所以关键词也要五个拼在五个搜索的关键词上
             params.extend([keyword_like] * len(search_fields))
             order_params.extend([keyword_like] * 5)
         if genre:
+            # 类型字符串拆成列表
             genre_values = [item.strip() for item in genre.split(",") if item.strip()]
+            # 逐个拼成 WHERE 条件
             for item in genre_values:
                 where_clauses.append("genres LIKE %s")
                 params.append(f"%{item}%")
+        # 筛选年份和评分区间
         if year_min is not None:
+            # CAST(... AS UNSIGNED) 把结果转成无符号整数比大小
+            # NULLIF(release_date, '') 如果值是空字符串，转成 NULL
             where_clauses.append("CAST(NULLIF(release_date, '') AS UNSIGNED) >= %s")
             params.append(year_min)
-        if year_max is not None:
+        if year_max is not None: 
             where_clauses.append("CAST(NULLIF(release_date, '') AS UNSIGNED) <= %s")
             params.append(year_max)
         if rating_min is not None:
@@ -337,6 +381,7 @@ def get_movie_list():
 
         where_sql = " AND ".join(where_clauses)
         order_sql = "movie_id"
+        # 给每部电影打一个相关性分数
         if keyword:
             order_sql = """
                 CASE
@@ -360,6 +405,7 @@ def get_movie_list():
         elif sort == "random":
             order_sql = "RAND()"
 
+        # 查询筛选好的电影的总数
         cursor.execute(f"SELECT COUNT(*) AS total FROM movie WHERE {where_sql}", params)
         total = cursor.fetchone()["total"]
 
@@ -453,9 +499,8 @@ def get_movie_detail(movie_id):
 
 
 @movie_bp.route("/watch-sources/<int:movie_id>", methods=["GET"])
-# 函数说明：获取「get_movie_watch_sources」相关逻辑。
+# 根据电影id返回电影详情页展示的手动维护观看来源
 def get_movie_watch_sources(movie_id):
-    """返回电影详情页展示的手动维护观看来源。"""
     conn = get_db_connection()
     cursor = conn.cursor(pymysql.cursors.DictCursor)
     try:
@@ -478,9 +523,8 @@ def get_movie_watch_sources(movie_id):
 
 
 @movie_bp.route("/watch-options/<int:movie_id>", methods=["GET"])
-# 函数说明：获取「get_watch_options」相关逻辑。
+# 聚合 TMDB 详情、观看平台和预告片入口
 def get_watch_options(movie_id):
-    """聚合 TMDB 详情、观看平台和预告片入口。"""
     if not TMDB_API_KEY:
         return jsonify({"code": 503, "msg": "TMDB API key 未配置"})
 
@@ -522,9 +566,8 @@ def get_watch_options(movie_id):
 
 
 @movie_bp.route("/external-reviews/<int:movie_id>", methods=["GET"])
-# 函数说明：获取「get_external_reviews」相关逻辑。
+# 获取TMDB的外部影评
 def get_external_reviews(movie_id):
-    """Return TMDB external reviews for movie detail page."""
     if not TMDB_API_KEY:
         return jsonify({"code": 503, "msg": "TMDB API key 未配置"})
 
@@ -582,9 +625,8 @@ def get_external_reviews(movie_id):
 
 
 @movie_bp.route("/genres", methods=["GET"])
-# 函数说明：获取「get_genres」相关逻辑。
+# 返回电影类型的去重列表
 def get_genres():
-    """返回前端筛选器使用的去重电影类型列表。"""
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
@@ -604,10 +646,10 @@ def get_genres():
 
 
 @movie_bp.route("/update", methods=["POST"])
+#管理员才能用
 @admin_required
-# 函数说明：更新「update_movie」相关逻辑。
+# 更新电影数据，刷新推荐引擎
 def update_movie():
-    """保留原有电影更新接口，兼容当前前端调用。"""
     data = request.get_json() or {}
     movie_id = data.get("movie_id")
 

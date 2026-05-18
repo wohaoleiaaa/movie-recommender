@@ -3,10 +3,11 @@
 """User-related routes."""
 
 from datetime import datetime
+import re # 正则表达式
 
-from flask import Blueprint, jsonify, request, session
-import pymysql
-from werkzeug.security import check_password_hash, generate_password_hash
+from flask import Blueprint, jsonify, request, session # 框架
+import pymysql # MySQL驱动
+from werkzeug.security import check_password_hash, generate_password_hash # 密码加密
 
 from db import get_db_connection
 from utils.auth import get_current_user, login_required
@@ -17,8 +18,10 @@ from utils.preference import (
     serialize_user_preference,
 )
 
-
+"""创建了一个空盒子，名字叫 "user"。等待往里装路由的容器。"""
 user_bp = Blueprint("user", __name__)
+
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 # 把数据库的用户数据整理成前端要的格式，只返回需要的字段，时间类型传化为字符串
@@ -88,6 +91,11 @@ def _fetch_user_preference_row(cursor, user_id):
 
 # 注册/登录/退出，这是路由装饰器。表示这个函数处理 POST /register。
 # 加上前缀后是 POST /api/user/register
+# .route() 是蓝图上的一个方法，把函数登记到蓝图里，然后原封不动还给你
+# 它的作用就是往这个盒子里挂一个路由。
+# 它接收两个参数：
+# "/register"	路径。这条路由的 URL 地址
+# methods=["POST"]	只接受 POST 请求
 @user_bp.route("/register", methods=["POST"])
 
 def user_register():
@@ -204,7 +212,7 @@ def user_logout():
 
 
 @user_bp.route("/me", methods=["GET"])
-@login_required # 认证拦截器
+@login_required # 认证拦截器，用户的状态必须是正常，不能是没有登录或者被禁用
 # 从当前请求上下文里拿已认证用户对象
 def get_current_user_profile():
 # _serialize_user() 做输出标准化（字段筛选/时间格式化），避免直接把数据库原始对象暴露给前端
@@ -212,7 +220,6 @@ def get_current_user_profile():
                     "data": _serialize_user(get_current_user())})
 
 """
- 
 如果直接返回preference_row，会有 4 个问题：
 可能是 None，前端要到处判空。
 字段值可能脏（大小写、分隔符、非法值）。
@@ -315,23 +322,43 @@ def save_user_preference():
 def update_nickname():
 
     data = request.get_json() or {}
-    new_nickname = data.get("nickname")
     current_user = get_current_user()
+    update_fields = [] #  一个列表，存 "哪一列要改"
+    update_values = [] # 存改成什么值
+    response_data = {} # 返回给前端看的，告诉它改完后的结果
 
-    if not new_nickname:
-        return jsonify({"code": 400, "msg": "参数不能为空"})
+    if "nickname" in data:
+        new_nickname = str(data.get("nickname") or "").strip()
+        if not new_nickname:
+            return jsonify({"code": 400, "msg": "昵称不能为空"})
+        update_fields.append("nickname = %s")
+        update_values.append(new_nickname)
+        response_data["nickname"] = new_nickname
+ 
+    if "email" in data:
+        raw_email = data.get("email")
+        email_value = str(raw_email or "").strip()
+        normalized_email = email_value or None
+        if normalized_email and not EMAIL_PATTERN.match(normalized_email):
+            return jsonify({"code": 400, "msg": "邮箱格式不正确"})
+        update_fields.append("email = %s")
+        update_values.append(normalized_email)
+        response_data["email"] = normalized_email
+
+    if not update_fields:
+        return jsonify({"code": 400, "msg": "缺少可更新字段"})
+
+    update_values.append(current_user["user_id"])
 
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute(
-            "UPDATE user SET nickname = %s WHERE user_id = %s",
-            (new_nickname, current_user["user_id"]),
-        )
+        sql = f"UPDATE user SET {', '.join(update_fields)} WHERE user_id = %s"
+        cursor.execute(sql, tuple(update_values))
 
         conn.commit()
 
-        return jsonify({"code": 200, "msg": "修改成功", "data": {"nickname": new_nickname}})
+        return jsonify({"code": 200, "msg": "修改成功", "data": response_data})
     except Exception as exc:
         conn.rollback()
         return jsonify({"code": 500, "msg": f"修改失败：{str(exc)}"})
@@ -342,23 +369,29 @@ def update_nickname():
 
 @user_bp.route("/change-password", methods=["POST"])
 @login_required
-# 函数说明：处理「change_password」相关逻辑。
+# 修改密码
 def change_password():
 
     data = request.get_json() or {}
-    old_password = data.get("old_password")
-    new_password = data.get("new_password")
+    old_password = str(data.get("old_password") or "")
+    new_password = str(data.get("new_password") or "")
     current_user = get_current_user()
 
     if not all([old_password, new_password]):
         return jsonify({"code": 400, "msg": "参数不能为空"})
 
+    if old_password == new_password:
+        return jsonify({"code": 400, "msg": "新密码不能和旧密码相同"})
+
+    if len(new_password) < 6:
+        return jsonify({"code": 400, "msg": "新密码长度至少 6 位"})
+
     conn = get_db_connection()
     cursor = conn.cursor(pymysql.cursors.DictCursor)
     try:
-        cursor.execute("SELECT password FROM user WHERE user_id = %s", (current_user["user_id"],))
+        cursor.execute("SELECT user_id, password FROM user WHERE user_id = %s", (current_user["user_id"],))
         user = cursor.fetchone()
-        if not user or not check_password_hash(user["password"], old_password):
+        if not user or not _verify_and_upgrade_password(cursor, conn, user, old_password):
             return jsonify({"code": 400, "msg": "原密码错误"})
 
         cursor.execute(
@@ -377,9 +410,8 @@ def change_password():
 
 @user_bp.route("/stats", methods=["GET"])
 @login_required
-# 函数说明：获取「get_user_stats」相关逻辑。
+# 统计用户的评分，收藏，评论，浏览次数
 def get_user_stats():
-    """Return the counts shown on the user center page."""
     user_id = get_current_user()["user_id"]
 
     conn = get_db_connection()
