@@ -4,7 +4,9 @@
       "WebFetch(domain:www.baidu.com)",
       "Bash(git -C e:/study/movie_recommender diff --stat HEAD)",
       "Bash(ln -h)",
-      "Bash(npm --version)"
+      "Bash(npm --version)",
+      "Bash(pip list *)",
+      "Bash(pdftotext -layout \"e:/study/movie_recommender/毕业设计论文最终版4.pdf\" /dev/stdout)"
     ]
   }
 }
