@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(.venv/Scripts/python -c ' *)",
-      "Bash(pdftotext -raw \"毕业设计论文最终版4.pdf\" -)"
+      "Bash(pdftotext -raw \"毕业设计论文最终版4.pdf\" -)",
+      "Bash(.venv/Scripts/python evaluate.py)"
     ]
   }
 }
