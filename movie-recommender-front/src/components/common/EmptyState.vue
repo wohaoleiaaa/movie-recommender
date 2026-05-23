@@ -9,7 +9,6 @@
 </template>
 
 <script setup>
-/* eslint-env vue/setup-compiler-macros */
 defineProps({
   mark: {
     type: String,
