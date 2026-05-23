@@ -32,7 +32,6 @@
 </template>
 
 <script setup>
-/* eslint-env vue/setup-compiler-macros */
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 

@@ -2,7 +2,6 @@
 
 import request from './request'
 
-// 函数说明：处理「loadUserInfo」相关逻辑。
 export const loadUserInfo = async () => {
   const localUser = localStorage.getItem('userInfo')
   if (localUser) {

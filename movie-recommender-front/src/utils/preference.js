@@ -2,7 +2,6 @@
 
 import request from './request'
 
-// 函数说明：处理「buildDefaultEraRule」相关逻辑。
 const buildDefaultEraRule = () => {
   const currentYear = new Date().getFullYear()
   return {
@@ -72,7 +71,6 @@ export const normalizePreference = data => {
   }
 }
 
-// 函数说明：处理「getUserPreference」相关逻辑。
 export const getUserPreference = async () => {
   const res = await request.get('/user/preference')
   if (res.code !== 200) {

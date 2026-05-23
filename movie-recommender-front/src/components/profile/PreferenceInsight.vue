@@ -23,7 +23,6 @@
 </template>
 
 <script setup>
-/* eslint-env vue/setup-compiler-macros */
 defineProps({
   topGenres: {
     type: Array,

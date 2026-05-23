@@ -4,7 +4,6 @@
 </template>
 
 <script setup>
-/* eslint-env vue/setup-compiler-macros */
 defineProps({
   text: {
     type: String,

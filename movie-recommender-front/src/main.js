@@ -9,7 +9,6 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/utilities.css'
 
-// 函数说明：处理「debounce」相关逻辑。
 const debounce = (fn, delay) => {
   let timer = null
   return (...args) => {
@@ -27,7 +26,6 @@ if (NativeResizeObserver) {
   }
 }
 
-// 函数说明：处理「mountFatalOverlay」相关逻辑。
 const mountFatalOverlay = (title, detail) => {
   const id = '__fatal_overlay__'
   if (document.getElementById(id)) return

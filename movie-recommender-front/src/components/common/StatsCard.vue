@@ -13,7 +13,6 @@
 </template>
 
 <script setup>
-/* eslint-env vue/setup-compiler-macros */
 defineProps({
   title: {
     type: String,
